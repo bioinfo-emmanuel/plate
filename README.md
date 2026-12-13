@@ -13,7 +13,8 @@ PLATE runs in the browser and keeps its data on the device that opens it. It wor
 
 ## What's in v2
 
-- **Loading:** pick a faculty member, then subjects and sections, or drag a section onto a faculty card. Faculty preferences show as 1st/2nd/3rd choice.
+- **Loading:** pick a faculty member, then subjects and sections, or drag a section onto a faculty card. Subjects are ranked for that person (taught before, qualified, same field, other), with search and field chips. Assigning a subject teaches PLATE what each person has handled.
+- **Faculty:** a gallery of portrait cards, and a profile page with portrait, education and affiliation logos, this week's schedule, teaching record, designations and achievements. Details are edited in a side panel.
 - **Schedule:** drag a class onto the week. Every start time lights up as fits (green), fits with a cost (amber) or blocked (dark), with the reason on hover. Generate schedule fills the rest and places 3 consultation hours per faculty member.
 - **Readiness bar** under the header: sections → staffed → timed → no clashes → printed → signed.
 - **Search and commands:** press `/`. Try `assign CHEM114 CIT 2A to Sotto`.

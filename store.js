@@ -53,10 +53,11 @@ export async function resetToIntake() {
 export const uid = () => Math.random().toString(36).slice(2, 10);
 // Fields added after v1, so older data and backups still open.
 export function upgrade(s) {
-  for (const k of ['students', 'records', 'advised', 'preferences', 'consult', 'scenarios', 'exams']) if (!Array.isArray(s[k])) s[k] = [];
+  for (const k of ['students', 'records', 'advised', 'preferences', 'consult', 'scenarios', 'exams', 'taught', 'education', 'affiliations', 'achievements']) if (!Array.isArray(s[k])) s[k] = [];
   if (!s.printLog || typeof s.printLog !== 'object') s.printLog = {};
   if (!s.examCfg) s.examCfg = { days: 3, hours: '7:00 AM to 5:00 PM', lecMin: 60, labMin: 90, period: 'Midterm', startDate: '' };
   if (s.settings && !('Maximum units for irregular students' in s.settings)) s.settings['Maximum units for irregular students'] = '24';
   if (!('syncUrl' in s)) s.syncUrl = '';
+  if (!s.logos || typeof s.logos !== 'object') s.logos = {};
   return s;
 }
