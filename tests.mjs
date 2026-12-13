@@ -1,7 +1,7 @@
 // Self-check for the scheduling rules: node tests.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { toMin, parseDays, parseBlocks, sessionPlan, checkMeeting, generate, limits, status, loadOf } from './logic.js';
+import { toMin, parseDays, parseBlocks, sessionPlan, checkMeeting, generate, limits, status, loadOf, slotMap, placeConsultation, eligibility, suggestLoad, examTimetable, programHash } from './logic.js';
 
 assert.equal(toMin('7:00 AM'), 420); assert.equal(toMin('12:00 PM'), 720); assert.equal(toMin('4:00 PM'), 960); assert.equal(toMin('1:30'), 810);
 assert.deepEqual(parseDays('Mon to Thu'), [0, 1, 2, 3]); assert.deepEqual(parseDays('Tue and Thu'), [1, 3]); assert.deepEqual(parseDays('Mon, Wed'), [0, 2]);
@@ -33,4 +33,30 @@ const r = generate(S, T);
 assert.equal(r.failed.length, 0);
 for (const o of [a, b]) for (let i = 0; i < o.meetings.length; i++) assert.ok(!checkMeeting(S, o, o.meetings[i], i).some(x => x.level === 'error'), o.code + ' session ' + i);
 assert.equal(loadOf(S, lz.id, T), 18);
+// slot map: the times a's own lecture already uses are blocked for b (same section)
+const map = slotMap(S, b, 90, 'lec');
+const m0 = a.meetings[0];
+assert.equal(map.find(x => x.day === m0.day && x.start === m0.start).level, 'error');
+assert.ok(map.some(x => x.level === 'ok'));
+// consultation: 3 hours placed, never on top of a class
+const h0 = programHash(S, lz.id, T);
+assert.deepEqual(placeConsultation(S, T), []);
+const cs = S.consult.filter(c => c.facultyId === lz.id);
+assert.equal(cs.reduce((x, c) => x + c.end - c.start, 0), 180);
+for (const c of cs) for (const o of [a, b]) for (const m of o.meetings) assert.ok(!(m.day === c.day && m.start < c.end && c.start < m.end));
+assert.notEqual(programHash(S, lz.id, T), h0);
+// advising: GENETICS225 needs BOTANY105 and ZOOLOGY105
+S.records = [{ studentId: 'st1', code: 'BOTANY105', result: 'Passed' }];
+const st = { id: 'st1', program: 'BS Biology', curYear: '2018' };
+const g = eligibility(S, st, T).find(e => e.code === 'GENETICS225');
+assert.deepEqual(g.missing, ['ZOOLOGY105']);
+S.records.push({ studentId: 'st1', code: 'ZOOLOGY105', result: 'Passed' });
+const sl = suggestLoad(S, st, T);
+assert.ok(eligibility(S, st, T).find(e => e.code === 'GENETICS225').ok);
+assert.ok(sl.units <= sl.max && sl.picked.length > 0);
+for (const p of sl.picked) for (const q of sl.picked) if (p !== q && p.o && q.o) for (const x of p.o.meetings) for (const y of q.o.meetings) assert.ok(!(x.day === y.day && x.start < y.end && y.start < x.end));
+// exams: no section sits two exams at once
+const ex = examTimetable(S, T, { days: 2, hours: '7:00 AM to 5:00 PM', lecMin: 60, labMin: 90 });
+assert.equal(ex.failed.length, 0);
+for (const x of ex.slots) for (const y of ex.slots) if (x !== y && x.section === y.section && x.day === y.day) assert.ok(x.end <= y.start || y.end <= x.start);
 console.log('All checks passed');

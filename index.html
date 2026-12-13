@@ -15,13 +15,15 @@
 <header class="top">
   <a class="brand" href="#loading" aria-label="PLATE home"><img src="icon.svg" width="32" height="32" alt=""><b>PLATE</b></a>
   <nav class="main" aria-label="Main">
-    <a href="#term">Term</a><a href="#loading">Loading</a><a href="#schedule">Schedule</a><a href="#servicing">Servicing</a><a href="#faculty">Faculty</a><a href="#evaluation">Evaluation</a>
+    <a href="#term">Term</a><a href="#loading">Loading</a><a href="#schedule">Schedule</a><a href="#servicing">Servicing</a><a href="#faculty">Faculty</a><a href="#students">Students</a><a href="#exams">Exams</a><a href="#reports">Reports</a><a href="#evaluation">Evaluation</a>
   </nav>
   <div class="tools">
+    <button class="btn quiet search" type="button" data-act="cmd" aria-label="Search and commands" title="Search and commands (/)"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><kbd>/</kbd></button>
     <span class="savestate" id="savestate" aria-live="polite"></span>
     <button class="btn quiet" id="undo" type="button" title="Undo (Ctrl+Z)" aria-label="Undo last change"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg></button>
     <button class="btn" id="backup" type="button">Back up</button>
   </div>
+  <div id="ready" class="readywrap"></div>
 </header>
 <main id="app" tabindex="-1"></main>
 <dialog id="dlg"></dialog>

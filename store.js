@@ -9,6 +9,7 @@ export async function load() {
   const raw = localStorage.getItem(KEY);
   if (raw) { try { state = JSON.parse(raw); } catch { state = null; } }
   if (!state) state = await (await fetch('seed.json')).json();
+  upgrade(state);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   return state;
 }
@@ -43,10 +44,19 @@ export const lastBackup = () => localStorage.getItem(BACKUP_KEY);
 export async function restoreBackup(file) {
   const data = JSON.parse(await file.text());
   for (const k of ['settings', 'faculty', 'subjects', 'offerings', 'terms']) if (!(k in data)) throw new Error('This file is not a PLATE backup (missing ' + k + ').');
-  update(s => { Object.keys(s).forEach(k => delete s[k]); Object.assign(s, data); }, 'Restore backup');
+  update(s => { Object.keys(s).forEach(k => delete s[k]); Object.assign(s, upgrade(data)); }, 'Restore backup');
 }
 export async function resetToIntake() {
   const seed = await (await fetch('seed.json')).json();
-  update(s => { Object.keys(s).forEach(k => delete s[k]); Object.assign(s, seed); }, 'Reset to intake data');
+  update(s => { Object.keys(s).forEach(k => delete s[k]); Object.assign(s, upgrade(seed)); }, 'Reset to intake data');
 }
 export const uid = () => Math.random().toString(36).slice(2, 10);
+// Fields added after v1, so older data and backups still open.
+export function upgrade(s) {
+  for (const k of ['students', 'records', 'advised', 'preferences', 'consult', 'scenarios', 'exams']) if (!Array.isArray(s[k])) s[k] = [];
+  if (!s.printLog || typeof s.printLog !== 'object') s.printLog = {};
+  if (!s.examCfg) s.examCfg = { days: 3, hours: '7:00 AM to 5:00 PM', lecMin: 60, labMin: 90, period: 'Midterm', startDate: '' };
+  if (s.settings && !('Maximum units for irregular students' in s.settings)) s.settings['Maximum units for irregular students'] = '24';
+  if (!('syncUrl' in s)) s.syncUrl = '';
+  return s;
+}

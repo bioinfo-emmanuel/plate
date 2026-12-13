@@ -154,6 +154,7 @@ export function checkMeeting(state, o, m, ignoreIndex = -1) {
     }
     const blocks = parseBlocks(f.unavailable).concat(state.designations.filter(d => d.facultyId === f.id).flatMap(d => parseBlocks(d.office)));
     if (blocks.some(b => overlap(b, m))) err('Faculty is unavailable at this time');
+    if ((state.consult || []).some(c => c.facultyId === f.id && c.term === o.term && overlap(c, m))) err('Clashes with consultation hours');
     const mine = others.filter(x => x.o.facultyId === f.id && x.day === m.day).concat([m]).sort((a, b) => a.start - b.start);
     // lunch: some free stretch of lunchMin inside the lunch window
     let free = 0, cursor = R.lunch.start;
@@ -183,7 +184,8 @@ export function offeringIssues(state, o) {
 // shortcut: greedy, no backtracking; a class it cannot fit is reported for manual placement.
 export function generate(state, term) {
   const R = rules(state.settings); const subj = bySubject(state);
-  const todo = state.offerings.filter(o => o.term === term && o.facultyId && !(o.meetings || []).length && subj[o.code]);
+  const left = o => { const used = (o.meetings || []).slice(); return sessionPlan(subj[o.code]).filter(p => { const i = used.findIndex(m => m.kind === p.kind && m.end - m.start === p.mins); if (i >= 0) { used.splice(i, 1); return false; } return true; }); };
+  const todo = state.offerings.filter(o => o.term === term && o.facultyId && subj[o.code] && (o.setting === 'Fixed' ? !(o.meetings || []).length : left(o).length));
   const rank = o => (o.setting === 'Fixed' ? 0 : o.setting === 'Within' ? 1 : 2) * 100 - hoursOfSubject(subj[o.code]);
   todo.sort((a, b) => rank(a) - rank(b));
   const failed = [];
@@ -194,14 +196,14 @@ export function generate(state, term) {
       o.meetings = days.map(d => ({ kind: 'lec', day: d, start: st, end: en, room: '' }));
       continue;
     }
-    const plan = sessionPlan(s); o.meetings = [];
+    const plan = left(o); const before = (o.meetings || []).slice(); o.meetings = before.slice();
     let ok = true;
     for (const sess of plan) {
       const best = bestSlot(state, o, sess, R);
       if (!best) { ok = false; break; }
       o.meetings.push(best);
     }
-    if (!ok) { o.meetings = []; failed.push(o); }
+    if (!ok) { o.meetings = before; failed.push(o); }
   }
   return { placed: todo.length - failed.length, failed };
 }
@@ -225,6 +227,7 @@ function bestSlot(state, o, sess, R) {
     if (R.common.some(b => b.day === day && start < b.end && b.start < m0.end)) score += 25;
     if (m0.end > lim.latest) score += 200;
     if (day === 5) score += 60;
+    score += prefPenalty(state, f, o.term, day, start);
     score += (start - R.first) / 60; // earlier is slightly better
     if (score >= bestScore) continue;
     for (let ri = 0; ri < rooms.length; ri++) {
@@ -251,3 +254,151 @@ export function curriculumSubjects(state, section, sem) {
   return state.curriculum.filter(c => c.program === section.program && String(c.level) === String(section.year) && c.sem === sem && subj[c.code] && subj[c.code].college !== 'SHS' && subj[c.code].college !== 'LHS').map(c => c.code);
 }
 export const semOf = term => /2nd/i.test(term) ? '2nd' : /summer|mid/i.test(term) ? 'Summer' : '1st';
+
+// Faculty preferences for the term: preferred days and "Mornings"/"Afternoons" add a small cost elsewhere.
+export function prefOf(state, fid, term) { return (state.preferences || []).find(p => p.facultyId === fid && p.term === term); }
+function prefPenalty(state, f, term, day, start) {
+  const p = prefOf(state, f.id, term); if (!p) return 0;
+  let c = 0; const days = parseDays(p.days);
+  if (days.length && !days.includes(day)) c += 12;
+  if (/morning/i.test(p.times || '') && start >= 720) c += 10;
+  if (/afternoon/i.test(p.times || '') && start < 720) c += 10;
+  return c;
+}
+
+// Where a session of `mins` minutes for offering o could start: one entry per day and start time.
+// level: 'ok' | 'warn' | 'error', with the first reason, and a room to use when the current one is taken.
+export function slotMap(state, o, mins, kind, ignoreIndex = -1, room = '') {
+  const R = rules(state.settings); const out = [];
+  const days = [0, 1, 2, 3, 4].concat(R.saturday ? [5] : []);
+  const order = o.kind === 'own' ? roomOrder(state, o, { kind }) : [];
+  const rooms = o.kind !== 'own' ? [''] : room ? [room].concat(order.filter(r => r !== room)) : order.length ? order : [''];
+  for (const day of days) for (let start = R.first; start + mins <= 18 * 60; start += R.step) {
+    let best = null;
+    for (const r of rooms.slice(0, 8)) {
+      const iss = checkMeeting(state, o, { kind, day, start, end: start + mins, room: r }, ignoreIndex);
+      const e = iss.find(x => x.level === 'error'), w = iss.find(x => x.level === 'warn');
+      const cand = { day, start, room: r, level: e ? 'error' : w ? 'warn' : 'ok', reason: (e || w || {}).text || '' };
+      if (o.kind === 'own' && r !== room && cand.level !== 'error') { cand.level = cand.level === 'ok' && room ? 'warn' : cand.level; if (room && !cand.reason) cand.reason = 'Moves to ' + r; }
+      if (!best || rank(cand) < rank(best)) best = cand;
+      if (cand.level === 'ok') break;
+      if (!e || !/Room .* is taken|Room holds/.test(e.text)) break; // only try other rooms when the room is the problem
+    }
+    if (best.level === 'ok' && day === 5) { best.level = 'warn'; best.reason = 'Saturday class'; }
+    if (best.level === 'ok' && R.common.some(b => b.day === day && start < b.end && b.start < start + mins)) { best.level = 'warn'; best.reason = 'Inside the protected common time'; }
+    out.push(best);
+  }
+  return out;
+}
+const rank = c => ({ ok: 0, warn: 1, error: 2 }[c.level]);
+
+// Consultation: 3 hours a week per faculty member, one 3-hour block or two 90-minute blocks.
+export function placeConsultation(state, term) {
+  const R = rules(state.settings); const hours = +state.settings['Consultation hours per week'] || 3;
+  state.consult = state.consult || [];
+  const missed = [];
+  for (const f of state.faculty.filter(x => !/^no/i.test(x.active || 'Yes'))) {
+    if (!state.offerings.some(o => o.term === term && o.facultyId === f.id)) continue;
+    if (state.consult.some(c => c.facultyId === f.id && c.term === term)) continue; // keep what is already set
+    const lim = limits(state, f);
+    const tryPlace = parts => {
+      const placed = [];
+      for (const mins of parts) {
+        let got = null;
+        for (const day of [0, 1, 2, 3, 4]) {
+          if (placed.some(p => p.day === day)) continue;
+          for (let start = R.first; start + mins <= lim.latest && !got; start += R.step) {
+            const m = { day, start, end: start + mins };
+            const busy = state.offerings.some(o => o.term === term && o.facultyId === f.id && (o.meetings || []).some(x => x.day === day && x.start < m.end && m.start < x.end));
+            const off = parseBlocks(f.unavailable).some(b => b.day === day && b.start < m.end && m.start < b.end);
+            const lunch = m.start < R.lunch.start + R.lunchMin && m.end > R.lunch.start; // keep the start of the lunch window free
+            if (!busy && !off && !lunch) got = m;
+          }
+          if (got) break;
+        }
+        if (!got) return null;
+        placed.push(got);
+      }
+      return placed;
+    };
+    const res = tryPlace([hours * 60]) || tryPlace([hours * 30, hours * 30]);
+    if (res) res.forEach(m => state.consult.push({ facultyId: f.id, term, ...m }));
+    else missed.push(f);
+  }
+  return missed;
+}
+
+// A short fingerprint of a faculty member's program, to know if it changed after printing.
+export function programHash(state, fid, term) {
+  const parts = state.offerings.filter(o => o.term === term && o.facultyId === fid).map(o => o.code + o.label + (o.meetings || []).map(m => [m.day, m.start, m.end, m.room].join('.')).join(',')).sort();
+  (state.consult || []).filter(c => c.facultyId === fid && c.term === term).forEach(c => parts.push('c' + c.day + '.' + c.start));
+  let h = 0; for (const ch of parts.join('|')) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return String(h);
+}
+
+// ---------- Advising ----------
+export function passed(state, sid) { return new Set((state.records || []).filter(r => r.studentId === sid && /passed|credited/i.test(r.result)).map(r => r.code)); }
+export function codesOf(list) { return String(list || '').split(',').map(x => x.trim()).filter(Boolean); }
+// Subjects a student may take this term, from the curriculum, with the reason when not.
+export function eligibility(state, student, term) {
+  const sem = semOf(term); const done = passed(state, student.id);
+  const curr = state.curriculum.filter(c => c.program === student.program && (!student.curYear || c.year === String(student.curYear)));
+  return curr.filter(c => !done.has(c.code)).map(c => {
+    const missing = codesOf(c.pre).filter(p => !done.has(p));
+    const offered = c.sem === sem;
+    const own = state.offerings.filter(o => o.term === term && o.code === c.code && o.kind === 'own');
+    return { ...c, missing, offered, own, ok: offered && !missing.length };
+  });
+}
+// Suggested load: lowest year first, sections that do not clash, within the unit limit.
+export function suggestLoad(state, student, term) {
+  const max = +state.settings['Maximum units for irregular students'] || 24;
+  const subj = bySubject(state); const picked = []; let units = 0;
+  const elig = eligibility(state, student, term).filter(e => e.ok).sort((a, b) => a.level - b.level);
+  const clashes = (o) => picked.some(p => p.o && (p.o.meetings || []).some(a => (o.meetings || []).some(b => a.day === b.day && a.start < b.end && b.start < a.end)));
+  for (const e of elig) {
+    const u = +(subj[e.code] || {}).units || 3;
+    if (units + u > max) continue;
+    const co = codesOf(e.co).filter(c => !passed(state, student.id).has(c) && !picked.some(p => p.code === c) && !elig.some(x => x.code === c));
+    if (co.length) continue;
+    if (e.own.length) {
+      const o = e.own.find(x => !clashes(x)); if (!o) continue;
+      picked.push({ code: e.code, o, units: u });
+    } else picked.push({ code: e.code, o: null, units: u });
+    units += u;
+  }
+  return { picked, units, max };
+}
+
+// ---------- Exams ----------
+// Greedy timetable for the department's own sections over the exam days.
+export function examTimetable(state, term, cfg) {
+  const subj = bySubject(state);
+  const [hs, he] = windowOf(cfg.hours || '7:00 AM to 5:00 PM');
+  const rooms = state.rooms.filter(r => /yes/i.test(r.exams || ''));
+  const offs = state.offerings.filter(o => o.term === term && o.kind === 'own' && o.facultyId);
+  offs.sort((a, b) => (+subj[b.code].lab || 0) - (+subj[a.code].lab || 0) || b.students - a.students);
+  const slots = []; const failed = [];
+  const busy = (pred, day, start, end) => slots.some(x => pred(x) && x.day === day && x.start < end && start < x.end);
+  for (const o of offs) {
+    const len = (+subj[o.code].lab || 0) > 0 ? (+cfg.labMin || 90) : (+cfg.lecMin || 60);
+    let done = false;
+    for (let day = 0; day < (+cfg.days || 3) && !done; day++) for (let start = hs; start + len <= he && !done; start += 30) {
+      const end = start + len;
+      if (start < 780 && end > 720) continue; // noon to 1 PM stays free
+      if (busy(x => x.section === sectionKey(o), day, start, end)) continue;
+      const room = rooms.find(r => (!+r.capacity || +r.capacity >= o.students) && !busy(x => x.room === r.code, day, start, end));
+      if (!room) continue;
+      let proctor = o.facultyId;
+      if (busy(x => x.proctor === proctor, day, start, end)) {
+        const free = state.faculty.filter(f => !/^no/i.test(f.active || 'Yes') && !busy(x => x.proctor === f.id, day, start, end));
+        free.sort((a, b) => slots.filter(x => x.proctor === a.id).length - slots.filter(x => x.proctor === b.id).length);
+        if (!free.length) continue; proctor = free[0].id;
+      }
+      slots.push({ offeringId: o.id, code: o.code, label: o.label, section: sectionKey(o), day, start, end, room: room.code, proctor, teacher: o.facultyId });
+      done = true;
+    }
+    if (!done) failed.push(o);
+  }
+  return { slots, failed };
+}
