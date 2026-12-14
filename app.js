@@ -62,13 +62,16 @@ function syncOfferings(s) {
     }
   }
   for (const r of s.servicing.filter(x => x.term === T)) {
-    const names = String(r.names || '').split(',').map(x => x.trim()).filter(Boolean);
-    const list = names.length ? names : Array.from({ length: +r.count || 0 }, (_, i) => 'Section ' + (i + 1));
-    for (const name of list) {
-      let o = s.offerings.find(x => x.kind === 'svc' && x.requestId === r.id && x.label === name);
-      if (!o) { o = { id: uid(), term: T, kind: 'svc', requestId: r.id, label: name, facultyId: null, meetings: [] }; s.offerings.push(o); }
+    // Each section is a numbered slot that keeps its faculty and times; names fill the slots in order when they arrive.
+    const names = L.expandSections(r.names);
+    const n = Math.max(names.length, +r.count || 0);
+    const mine = s.offerings.filter(x => x.kind === 'svc' && x.requestId === r.id);
+    mine.filter(x => x.slot == null).forEach(x => { const i = names.indexOf(x.label); x.slot = i >= 0 ? i : (() => { let k = 0; while (mine.some(y => y.slot === k)) k++; return k; })(); });
+    for (let i = 0; i < n; i++) {
+      let o = mine.find(x => x.slot === i);
+      if (!o) { o = { id: uid(), term: T, kind: 'svc', requestId: r.id, slot: i, facultyId: null, meetings: [] }; s.offerings.push(o); mine.push(o); }
       const timeChanged = o.setting === 'Fixed' && (o.days !== r.days || o.start !== r.start || o.end !== r.end);
-      Object.assign(o, { code: r.code, college: r.college, students: +r.students || 0, program: r.program, setting: r.setting || 'Open', days: r.days || '', start: r.start || '', end: r.end || '', building: r.building || '' });
+      Object.assign(o, { label: names[i] || L.slotLabel(r, i), code: r.code, college: r.college, students: +r.students || 0, program: r.program, setting: r.setting || 'Open', days: r.days || '', start: r.start || '', end: r.end || '', building: r.building || '' });
       if (o.setting === 'Fixed') { const fixed = fixedMeetings(o); if (timeChanged || !o.meetings.length) o.meetings = fixed; }
       keep.add(o.id);
     }
@@ -218,7 +221,7 @@ function viewLoading() {
   const subjList = codes.length ? codes.map((code, i) => {
     const s = subj(code) || {}; const isOpen = ui.open === code; const list = groups[code];
     const head = i === 0 || tier(codes[i - 1]) !== tier(code) ? `<div class="tierh">${TIERS[tier(code)]}</div>` : '';
-    return head + `<div><button class="subj" data-act="opensubj" data-code="${esc(code)}" aria-expanded="${isOpen}">${pill(code)}<span style="flex:1" class="sub">${esc(s.title || '')}</span>${s.needsDetails ? '<span class="chip warn">Needs details</span>' : ''}${prefRank(f.id, code) ? `<span class="chip">${prefRank(f.id, code)} choice</span>` : ''}<span class="small muted">${list.length} open</span></button>
+    return head + `<div><div class="subjrow"><button class="subj" data-act="opensubj" data-code="${esc(code)}" aria-expanded="${isOpen}">${pill(code)}<span style="flex:1" class="sub">${esc(s.title || '')}</span>${s.needsDetails ? '<span class="chip warn">Needs details</span>' : ''}${prefRank(f.id, code) ? `<span class="chip">${prefRank(f.id, code)} choice</span>` : ''}<span class="small muted">${list.length} open</span></button>${list.length > 1 ? `<button class="btn sm" data-act="distrib" data-code="${esc(code)}" title="Split these ${list.length} sections among qualified faculty">Distribute</button>` : ''}</div>
     ${isOpen ? `<div style="padding:6px 0 0 12px">${list.map(o => {
       const on = ui.ticked.includes(o.id); const after = cur.h + tickedHrs + (on ? 0 : hrs(o)); const clash = fixedClash(o, f);
       const blocked = !on && (after > cur.lim.cap || !!clash);
@@ -370,8 +373,8 @@ function meetingDialog(id) {
 }
 
 // ---------- Servicing ----------
-const SVC_COLS = [['college', 'College', 'select', () => S().colleges.map(c => c.code)], ['program', 'Program'], ['code', 'Subject', 'combo'], ['count', 'No. of sections', 'number'], ['names', 'Section names'], ['students', 'Students each', 'number'], ['setting', 'Time setting', 'select', () => ['Open', 'Within', 'Fixed']], ['days', 'Days'], ['start', 'Start'], ['end', 'End'], ['building', 'Building'], ['contact', 'Contact person'], ['received', 'Date received', 'date']];
-TABLES.servicing = { title: 'Requests from other colleges', note: 'Time setting: Fixed means the college gave exact days and times. Within means it gave a window. Open means PLATE picks. Rooms are left to the receiving college.', filter: x => x.term === term(), add: () => ({ id: uid(), term: term(), college: 'CBS', program: '', code: 'STS103', count: 1, names: '', students: 45, setting: 'Open', days: '', start: '', end: '', building: '', contact: '', received: new Date().toISOString().slice(0, 10) }), cols: SVC_COLS };
+const SVC_COLS = [['college', 'College', 'select', () => S().colleges.map(c => c.code)], ['program', 'Program'], ['code', 'Subject', 'combo'], ['count', 'No. of sections', 'number'], ['names', 'Section names or ranges'], ['students', 'Students each', 'number'], ['setting', 'Time setting', 'select', () => ['Open', 'Within', 'Fixed']], ['days', 'Days'], ['start', 'Start'], ['end', 'End'], ['building', 'Building'], ['contact', 'Contact person'], ['received', 'Date received', 'date']];
+TABLES.servicing = { title: 'Requests from other colleges', note: 'Section names: leave blank and PLATE numbers the sections (CBS-STS 01, 02 …); fill them in later and they keep their faculty and times. Ranges work: BSA 1A-1F, BSBA 1A-1J. A split works: BSA x6, BSBA x10. A pasted list works too. Time setting: Fixed means the college gave exact days and times. Within means it gave a window. Open means PLATE picks. Rooms are left to the receiving college.', filter: x => x.term === term(), add: () => ({ id: uid(), term: term(), college: 'CBS', program: '', code: 'STS103', count: 1, names: '', students: 45, setting: 'Open', days: '', start: '', end: '', building: '', contact: '', received: new Date().toISOString().slice(0, 10) }), cols: SVC_COLS };
 function viewServicing() {
   const reqs = S().servicing.filter(r => r.term === term());
   const offs = termOfferings().filter(o => o.kind === 'svc');
@@ -526,6 +529,38 @@ function newSubjectDialog(code, req) {
     }, 'Add subject ' + code);
     toast(saved ? code + ' added to subjects.' : code + ' added with 3 lecture hours. Check its details under Term → Subjects.');
   };
+  dlg.showModal();
+}
+// Distribute: split the open sections of one subject among the faculty who have taught it or are qualified,
+// neediest first, nobody over cap. You adjust the counts, then assign in one step.
+function distributeDialog(code) {
+  const s = S(), T = term();
+  const secs = termOfferings().filter(o => !o.facultyId && o.code === code).sort((a, b) => String(a.requestId || a.sectionId).localeCompare(String(b.requestId || b.sectionId)) || (a.slot ?? 0) - (b.slot ?? 0) || a.label.localeCompare(b.label));
+  let cands = active().filter(f => taughtBefore(f.id).has(code) || f.quals.includes(code));
+  const basis = cands.length ? 'have taught or are qualified for' : 'work in the same field as';
+  if (!cands.length) cands = active().filter(f => fieldsOf(f).has((subj(code) || {}).discipline));
+  if (!cands.length) cands = active();
+  const plan = L.distribute(s, T, secs, cands, (o, f) => !!fixedClash(o, f)).filter(p => p.ids.length || p.before < p.lim.std).sort((a, b) => b.ids.length - a.ids.length || a.f.last.localeCompare(b.f.last));
+  const rows = plan.map(p => ({ f: p.f, n: p.ids.length, before: p.before, lim: p.lim }));
+  const h = hrs(secs[0] || { code });
+  const allot = () => { let k = 0; return rows.map(r => { const ids = secs.slice(k, k + r.n).map(o => o.id); k += r.n; return ids; }); };
+  const draw = () => {
+    const total = rows.reduce((x, r) => x + r.n, 0); const sets = allot();
+    dlg.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:14px"><h2>Distribute ${esc(code)}</h2>
+      <p class="small muted" style="margin:0">${secs.length} open sections, ${h} hrs each. Proposed among faculty who ${basis} ${esc(code)}, neediest first, nobody over cap. Sections stay in order, so a program's sections stay together.</p>
+      <table class="t"><thead><tr><th>Faculty</th><th class="n">Now</th><th style="text-align:center">Sections</th><th class="n">After</th><th>Gets</th></tr></thead><tbody>${rows.map((r, i) => { const after = r.before + r.n * h; const over = after > r.lim.cap; const ids = sets[i]; const clashes = ids.filter(id => fixedClash(S().offerings.find(o => o.id === id), r.f)).length;
+        return `<tr><td>${avatar(r.f)} ${esc(fullName(r.f))}</td><td class="n">${r.before}</td><td style="text-align:center;white-space:nowrap"><button type="button" class="btn quiet sm" data-dn="${i}" aria-label="One fewer">−</button> <b class="tab">${r.n}</b> <button type="button" class="btn quiet sm" data-up="${i}" aria-label="One more">+</button></td><td class="n ${over ? 'err' : ''}" style="white-space:nowrap">${after} / ${r.lim.std}</td><td class="small sub">${ids.map(id => esc(S().offerings.find(o => o.id === id).label)).join(', ')}${over ? '<div class="err">Above the cap of ' + r.lim.cap + '</div>' : ''}${clashes ? `<div class="err">${clashes} with a fixed-time clash</div>` : ''}</td></tr>`; }).join('')}</tbody></table>
+      <div class="row" style="justify-content:space-between"><span class="small ${total < secs.length ? 'warn' : 'ok'}">${total} of ${secs.length} sections placed${total < secs.length ? ' · the rest stay open' : ''}</span>
+      <div class="row"><button class="btn quiet" value="cancel">Cancel</button><button class="btn main" value="save" ${total ? '' : 'disabled'}>Assign ${total} ${total === 1 ? 'section' : 'sections'}</button></div></div></form>`;
+  };
+  if (!secs.length) return;
+  draw();
+  dlg.onclick = e => { const b = e.target.closest('button'); if (!b) return; const total = rows.reduce((x, r) => x + r.n, 0);
+    if (b.dataset.up != null && total < secs.length) { rows[+b.dataset.up].n++; draw(); }
+    if (b.dataset.dn != null && rows[+b.dataset.dn].n > 0) { rows[+b.dataset.dn].n--; draw(); } };
+  dlg.onclose = () => { dlg.onclick = dlg.onclose = null; if (dlg.returnValue !== 'save') return; const sets = allot(); let n = 0;
+    update(st => rows.forEach((r, i) => sets[i].forEach(id => { st.offerings.find(o => o.id === id).facultyId = r.f.id; n++; })), 'Distribute ' + code);
+    ui.ticked = []; toast(`Assigned ${n} ${code} sections to ${rows.filter(r => r.n).length} faculty members.`); };
   dlg.showModal();
 }
 // Portrait cropper: every portrait comes out 3:4 at 600 × 800, with a face guide so heads line up across the gallery.
@@ -966,6 +1001,7 @@ document.addEventListener('click', async e => {
   if (a === 'syncnow') syncNow();
   if (a === 'copyscript') { navigator.clipboard.writeText(APPS_SCRIPT).then(() => toast('Script copied.'), () => toast('Select the script and copy it.')); }
   if (a === 'cmd') openCommand();
+  if (a === 'distrib') distributeDialog(b.dataset.code);
   if (a === 'copy') { ui.copy = b.dataset.v; render(); }
   if (a === 'delphoto' && confirm('Remove this portrait? The initials will show instead. You can undo this.')) update(s => { s.faculty.find(f => f.id === id).photo = ''; }, 'Remove portrait');
   if (a === 'recrop') cropPortrait(facOf(id).photo, id);
@@ -980,9 +1016,17 @@ document.addEventListener('click', async e => {
   if (a === 'evalfac') { ui.evalFac = id; render(); }
   if (a === 'chpass') { const p = prompt('New passcode (at least 8 characters)'); if (p && p.length >= 8) { const v = await V.changePasscode(S().vault, ui.vaultKey, p); update(s => { s.vault = v; }, 'Change passcode'); toast('Passcode changed.'); } else if (p) toast('The passcode needs at least 8 characters.'); }
 });
+document.addEventListener('paste', e => {
+  const t = e.target; if (!(t.dataset && t.dataset.coll === 'servicing' && t.dataset.k === 'names')) return;
+  const txt = (e.clipboardData || window.clipboardData).getData('text'); if (!/[\n\t]/.test(txt)) return;
+  e.preventDefault(); const joined = txt.split(/[\r\n\t]+/).map(x => x.trim()).filter(Boolean).join(', ');
+  t.setRangeText((t.selectionStart > 0 && t.value.slice(0, t.selectionStart).trim() && !/,\s*$/.test(t.value.slice(0, t.selectionStart)) ? ', ' : '') + joined, t.selectionStart, t.selectionEnd, 'end');
+  t.dispatchEvent(new Event('change', { bubbles: true }));
+});
 document.addEventListener('input', e => { if (e.target.hasAttribute('data-lsearch')) { ui.lq = e.target.value; render(); } });
 document.addEventListener('change', async e => {
   const t = e.target;
+  if (t.dataset.coll === 'servicing' && t.dataset.k === 'names') { const n = L.expandSections(t.value).length; const r = S().servicing[+t.dataset.i]; if (n > (+r.count || 0)) r.count = n; }
   if (t.dataset.coll === 'servicing' && t.dataset.k === 'code') { t.value = t.value.trim().toUpperCase(); if (t.value && !subj(t.value)) newSubjectDialog(t.value, S().servicing[+t.dataset.i]); }
   if (t.dataset.coll === 'subjects' && ['title', 'lec', 'lab', 'units'].includes(t.dataset.k)) { const sj = S().subjects[+t.dataset.i]; if (sj && sj.needsDetails) { delete sj.needsDetails; sj.notes = String(sj.notes || '').replace(/^Needs details[^.]*\.\s*/, ''); } }
   if (t.dataset.coll) { const c = t.dataset.coll, i = +t.dataset.i, k = t.dataset.k; update(s => { s[c][i][k] = t.type === 'number' ? (t.value === '' ? '' : +t.value) : t.value; if (c === 'sections' || c === 'servicing' || c === 'curriculum' || c === 'subjects') syncOfferings(s); }, 'Edit ' + c); }

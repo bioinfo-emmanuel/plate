@@ -59,4 +59,12 @@ for (const p of sl.picked) for (const q of sl.picked) if (p !== q && p.o && q.o)
 const ex = examTimetable(S, T, { days: 2, hours: '7:00 AM to 5:00 PM', lecMin: 60, labMin: 90 });
 assert.equal(ex.failed.length, 0);
 for (const x of ex.slots) for (const y of ex.slots) if (x !== y && x.section === y.section && x.day === y.day) assert.ok(x.end <= y.start || y.end <= x.start);
-console.log('All checks passed');
+// section ranges
+import('./logic.js').then(({ expandSections }) => {
+  assert.deepEqual(expandSections('BSA 1A-1C, BSBA 1A-1B').join('|'), 'BSA 1A|BSA 1B|BSA 1C|BSBA 1A|BSBA 1B');
+  assert.equal(expandSections('1A-1P').length, 16);
+  assert.deepEqual(expandSections('BSIT 1-3'), ['BSIT 1', 'BSIT 2', 'BSIT 3']);
+  assert.deepEqual(expandSections('BSA x2, BSBA ×1'), ['BSA 1', 'BSA 2', 'BSBA 1']);
+  assert.deepEqual(expandSections('CBS 1F\nCBS 1G'), ['CBS 1F', 'CBS 1G']);
+  console.log('All checks passed');
+});

@@ -298,3 +298,5 @@ dialog.side { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(6
 .print .pinfo td { width: 40%; }
 .print .sig.two { grid-template-columns: repeat(2, 1fr); }
 .av { overflow: hidden; } .av img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
+.subjrow { display: flex; gap: 8px; align-items: center; } .subjrow .subj { flex: 1; min-width: 0; }
+dialog .av { width: 28px; height: 28px; font-size: 11px; vertical-align: middle; margin-right: 6px; }

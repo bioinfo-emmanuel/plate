@@ -402,3 +402,41 @@ export function examTimetable(state, term, cfg) {
   }
   return { slots, failed };
 }
+
+// ---------- Servicing section names ----------
+// "BSA 1A-1F, BSBA 1A-1J" → BSA 1A … BSA 1F, BSBA 1A … ; "BSIT 1-8" → BSIT 1 … BSIT 8; "BSA x6" → BSA 1 … BSA 6; plain names stay as they are.
+export function expandSections(text) {
+  const out = [];
+  for (const raw of String(text || '').split(/[,;\n]+/)) {
+    const t = raw.trim(); if (!t) continue; let m;
+    if ((m = t.match(/^(.*?)(\d+)([A-Za-z])\s*[-–]\s*(\d+)?([A-Za-z])$/))) {
+      const [, pre, n1, a, n2, b] = m; if (n2 && n2 !== n1) { out.push(t); continue; }
+      const up = a === a.toUpperCase(); const s = a.toUpperCase().charCodeAt(0), e = b.toUpperCase().charCodeAt(0);
+      if (e < s || e - s > 25) { out.push(t); continue; }
+      for (let c = s; c <= e; c++) out.push(pre + n1 + (up ? String.fromCharCode(c) : String.fromCharCode(c).toLowerCase()));
+    } else if ((m = t.match(/^(.*?\D)\s*(\d+)\s*[-–]\s*(\d+)$/)) && +m[3] >= +m[2] && +m[3] - +m[2] < 60) {
+      for (let k = +m[2]; k <= +m[3]; k++) out.push(m[1].trim() + ' ' + k);
+    } else if ((m = t.match(/^(.+?)\s*(?:[x×]\s*|\()(\d+)\)?$/i)) && +m[2] > 0 && +m[2] <= 60) {
+      for (let k = 1; k <= +m[2]; k++) out.push(m[1].trim() + ' ' + k);
+    } else out.push(t);
+  }
+  return out;
+}
+export function slotLabel(r, i) { return (r.college || 'SVC') + '-' + String(r.code || '').replace(/\d.*$/, '') + ' ' + String(i + 1).padStart(2, '0'); }
+
+// Split open sections of one subject among faculty: each next section goes to whoever has the most hours left
+// to reach their standard (so the gaps even out), nobody over cap. Then each person gets a consecutive run of
+// sections, so a program's sections stay together. Returns [{ f, ids, before, after, lim }].
+export function distribute(state, term, sections, candidates, clash) {
+  const subj = bySubject(state); const h = o => hoursOfSubject(subj[o.code]);
+  const pool = candidates.map(f => { const lim = limits(state, f); const load = loadOf(state, f.id, term); return { f, lim, load, before: load, n: 0, ids: [] }; });
+  for (const o of sections) {
+    const ok = pool.filter(p => p.load + h(o) <= p.lim.cap && !clash(o, p.f));
+    if (!ok.length) continue;
+    ok.sort((a, b) => (b.lim.std - b.load) - (a.lim.std - a.load) || a.n - b.n);
+    ok[0].n++; ok[0].load += h(o);
+  }
+  const order = pool.filter(p => p.n).sort((a, b) => b.n - a.n || a.f.last.localeCompare(b.f.last));
+  let k = 0; for (const p of order) { p.ids = sections.slice(k, k + p.n).map(o => o.id); k += p.n; }
+  return pool.map(p => ({ f: p.f, ids: p.ids, before: p.before, after: p.load, lim: p.lim }));
+}
