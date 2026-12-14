@@ -46,12 +46,12 @@ const barScale = (f, lim) => Math.max(f && L.isCOS(f) ? 36 : 21, lim.std + (lim.
 // Numbered steps on pages that are worked through in order: the current step is amber, a finished one shows a tick.
 const STEP_TICK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
 const STEP_ARROW = '<span class="steparrow" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>';
-const stepN = (n, state) => `<span class="step ${state}" aria-label="Step ${n}${state === 'done' ? ', done' : state === 'now' ? ', current' : ''}">${state === 'done' ? STEP_TICK : n}</span>`;
+const stepN = (n, state) => `<span class="step ${state}" data-step="s${n}" aria-label="Step ${n}${state === 'done' ? ', done' : state === 'now' ? ', current' : ''}">${state === 'done' ? STEP_TICK : n}</span>`;
 function meter(h, lim, f) {
   const st = L.status(h, lim); const max = f ? barScale(f, lim) : Math.max(lim.cap, h, 1); const pct = x => Math.min(100, Math.max(0, x / max * 100));
   const cls = st === 'Over cap' ? 'cap' : st === 'Over' ? 'over' : st === 'Full' ? 'full' : '';
   const dl = lim.deload ? `<span class="dl" style="left:${pct(lim.std)}%;width:${pct(lim.std + lim.deload) - pct(lim.std)}%"></span>` : '';
-  return `<div class="meter${h > max ? ' past' : ''}" role="img" aria-label="${h} of ${lim.std} hours, ${st}${lim.deload ? ', ' + lim.deload + ' hours deloading' : ''}">${dl}<i class="${cls}" style="width:${pct(h)}%"></i><b style="left:${pct(lim.std)}%"></b></div>`;
+  return `<div class="meter${h > max ? ' past' : ''}"${f ? ` data-mk="${f.id}"` : ''} role="img" aria-label="${h} of ${lim.std} hours, ${st}${lim.deload ? ', ' + lim.deload + ' hours deloading' : ''}">${dl}<i class="${cls}" style="width:${pct(h)}%"></i><b style="left:${pct(lim.std)}%"></b></div>`;
 }
 // "MWF 7:00–8:30 AM" style summary for small spaces
 const shortTimes = o => (o.meetings || []).map(m => L.DAYS[m.day] + ' ' + L.fmt(m.start).replace(' ', '')).join(', ') || 'no times yet';
@@ -109,6 +109,7 @@ function render() {
   const sy = window.scrollY, lists = [...app.querySelectorAll('.scroll, .subjscroll')].map(x => x.scrollTop);
   const act = document.activeElement, fkey = app.contains(act) ? keyOf(act) : null;
   const sel = act && 'selectionStart' in act ? [act.selectionStart, act.selectionEnd] : null;
+  const snap = motionSnap();
   try { draw(); }
   catch (err) {
     console.error(err);
@@ -116,7 +117,8 @@ function render() {
     try { headerState(); } catch { }
     return;
   }
-  if (!keep) return;
+  if (!keep) { motionRun(snap, false); return; }
+  motionRun(snap, true);
   app.querySelectorAll('.scroll, .subjscroll').forEach((x, i) => { if (lists[i] != null) x.scrollTop = lists[i]; });
   window.scrollTo(0, sy);
   if (fkey) { let el = null; try { el = app.querySelector(fkey); } catch { } if (el) { el.focus({ preventScroll: true }); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch { } } }
@@ -181,6 +183,7 @@ function viewTerm(sub) {
   const n = termOfferings().length;
   return `<div class="pagehead"><div><h1>Term</h1><p>${esc(term())} · ${n} classes to staff</p></div>
     <div class="row"><label class="f" style="flex-direction:row;align-items:center">Working term <select data-act="term">${s.terms.map(t => `<option ${t === term() ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label><button class="btn sm" data-act="addterm">Add term</button></div></div>
+    ${termTrack()}
     <div class="seg" role="group" aria-label="Term setup" style="margin-bottom:16px">${tabs.map(([k, l]) => `<button aria-pressed="${k === cur}" data-go="#term/${k}">${l}</button>`).join('')}</div>${body}`;
 }
 
@@ -229,11 +232,11 @@ function viewLoading() {
     .sort((x, y) => tier(x) - tier(y) || (prefRank(f.id, x) ? 0 : 1) - (prefRank(f.id, y) ? 0 : 1) || x.localeCompare(y));
   const TIERS = ['Taught before', 'Qualified', 'Same field', 'Other subjects'];
   const discs = [...new Set(open.map(o => (subj(o.code) || {}).discipline || 'Other'))].sort();
-  const facList = rows.map(r => `<button class="fac" data-act="pick" data-drop="fac" data-id="${r.f.id}" aria-current="${r.f.id === f.id}">${avatar(r.f)}<span style="flex:1;min-width:0"><span class="row" style="justify-content:space-between;gap:8px;flex-wrap:nowrap"><b style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fullName(r.f))}</b><span class="tab small sub" style="white-space:nowrap">${r.h} of ${r.lim.std}</span></span>${meter(r.h, r.lim, r.f)}<span class="small muted">${esc(r.f.status || 'Status not set')} · ${L.status(r.h, r.lim)}</span><span class="pv small"></span></span></button>`).join('');
+  const facList = rows.map(r => `<button class="fac" data-act="pick" data-drop="fac" data-id="${r.f.id}" aria-current="${r.f.id === f.id}">${avatar(r.f)}<span style="flex:1;min-width:0"><span class="row" style="justify-content:space-between;gap:8px;flex-wrap:nowrap"><b style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fullName(r.f))}</b><span class="tab small sub" style="white-space:nowrap"><span data-cnt="fh-${r.f.id}">${r.h}</span> of ${r.lim.std}</span></span>${meter(r.h, r.lim, r.f)}<span class="small muted">${esc(r.f.status || 'Status not set')} · ${L.status(r.h, r.lim)}</span><span class="pv small"></span></span></button>`).join('');
   const load = `<div class="row" style="flex-wrap:nowrap">${avatar(f)}<div><h2>${esc(fullName(f))}</h2><div class="sub">${esc(f.status || 'Status not set')} · standard ${cur.lim.std}, cap ${cur.lim.cap}${cur.lim.deload ? ` · ${cur.lim.deload} hrs deloading` : ''}</div></div></div>
-    <div class="row" style="justify-content:space-between;align-items:baseline"><span><span class="num" style="font-size:44px">${cur.h}</span> <span class="sub">of ${cur.lim.std} hrs</span></span><span>${L.status(cur.h, cur.lim)}</span></div>
+    <div class="row" style="justify-content:space-between;align-items:baseline"><span><span class="num heronum" data-cnt="load-${f.id}">${cur.h}</span> <span class="sub">of ${cur.lim.std} hrs</span></span><span>${L.status(cur.h, cur.lim)}</span></div>
     ${meter(cur.h, cur.lim, f)}<div class="small muted meterkey"><span><b class="k-std"></b>Standard load, ${cur.lim.std} hrs</span>${cur.lim.deload ? `<span><b class="k-dl"></b>Deloading, ${cur.lim.deload} hrs</span>` : ''}<span>Cap ${cur.lim.cap} hrs · bar runs to ${barScale(f, cur.lim)} hrs</span></div>
-    ${mine.length ? `<table class="t"><tbody>${mine.map(o => `<tr><td style="width:1%">${pill(o.code)}</td><td>${dot(o.college)} ${esc(o.label)}</td><td class="n">${hrs(o)} hrs</td><td style="width:1%"><button class="btn quiet sm" data-act="unassign" data-id="${o.id}">Remove</button></td></tr>`).join('')}</tbody></table>` : `<div class="empty">No classes yet this term.</div>`}
+    ${mine.length ? `<table class="t"><tbody>${mine.map(o => `<tr data-flyto="${o.id}"><td style="width:1%">${pill(o.code)}</td><td>${dot(o.college)} ${esc(o.label)}</td><td class="n">${hrs(o)} hrs</td><td style="width:1%"><button class="btn quiet sm" data-act="unassign" data-id="${o.id}">Remove</button></td></tr>`).join('')}</tbody></table>` : `<div class="empty">No classes yet this term.</div>`}
     <a class="btn sm" href="#faculty/${f.id}" style="align-self:flex-start">Open profile</a>`;
   const subjList = codes.length ? codes.map((code, i) => {
     const s = subj(code) || {}; const isOpen = ui.open === code; const list = groups[code];
@@ -251,7 +254,7 @@ function viewLoading() {
   const arrow = STEP_ARROW;
   return head + `<div class="cols stepcols">
     <section class="panel ${st1}" style="width:320px;flex:none"><div class="ph"><h3 class="steph">${stepN(1, st1)}Faculty</h3><span class="small muted">Needs hours first</span></div><div style="display:flex;flex-direction:column;gap:2px;max-height:72vh;overflow:auto">${facList}</div></section>${arrow}
-    <section class="panel ${st2}" style="flex:1"><div class="ph"><h3 class="steph">${stepN(2, st2)}Load</h3></div>${load}</section>${arrow}
+    <section class="panel lead ${st2}" style="flex:1"><div class="ph"><h3 class="steph">${stepN(2, st2)}Load</h3></div>${load}</section>${arrow}
     <section class="panel ${st3}" style="flex:1.3"><div class="ph"><h3 class="steph">${stepN(3, st3)}Subjects and sections</h3><span class="small muted">${open.length} open sections</span></div>
       <input type="search" class="lsearch" data-lsearch placeholder="Search code, title, section or college" value="${esc(ui.lq || '')}" aria-label="Search open subjects">
       <div class="row" style="gap:6px" role="group" aria-label="Filter by field"><button class="fchip" data-act="disc" data-v="" aria-pressed="${!ui.disc.length}">All</button>${discs.map(d => { const [fg] = PILL[d] || ['#d9cbb4']; return `<button class="fchip" data-act="disc" data-v="${esc(d)}" aria-pressed="${ui.disc.includes(d)}"><span class="dot" style="background:${fg}"></span>${esc(d)}</button>`; }).join('')}</div>
@@ -293,11 +296,11 @@ function viewSchedule() {
     ${mts.filter(m => m.day === d).map(m => {
       const iss = L.checkMeeting(s, m.o, m, m.i); iss.forEach(x => issues.push({ ...x, o: m.o, m }));
       const [fg] = PILL[(subj(m.o.code) || {}).discipline] || ['#d9cbb4'];
-      if (m.o.kind === 'in') return `<button class="blk inc st-${(m.o.status || 'Waiting').toLowerCase()}${lk(m.o)}" ${m.o.status === 'Confirmed' ? '' : `draggable="true" data-drag="m" data-i="${m.i}"`} data-act="editmeet" data-id="${m.o.id}" style="top:${y(m.start)}px;height:${y(m.end) - y(m.start) - 2}px" title="${esc(m.o.code + ', ' + m.o.provider + ', ' + (m.o.status || '') + ', ' + meetText(m))}"><b>${esc(m.o.code)}</b><span>${esc(m.o.provider)}</span><span>${esc(m.o.status === 'Confirmed' ? 'Confirmed' : 'Offered')}</span></button>`;
+      if (m.o.kind === 'in') return `<button class="blk inc st-${(m.o.status || 'Waiting').toLowerCase()}${lk(m.o)}" data-flip="${m.o.id}:${m.i}" ${m.o.status === 'Confirmed' ? '' : `draggable="true" data-drag="m" data-i="${m.i}"`} data-act="editmeet" data-id="${m.o.id}" style="top:${y(m.start)}px;height:${y(m.end) - y(m.start) - 2}px" title="${esc(m.o.code + ', ' + m.o.provider + ', ' + (m.o.status || '') + ', ' + meetText(m))}"><b>${esc(m.o.code)}</b><span>${esc(m.o.provider)}</span><span>${esc(m.o.status === 'Confirmed' ? 'Confirmed' : 'Offered')}</span></button>`;
       const roomTxt = m.room || (m.o.kind === 'svc' ? m.o.college + ' room' : 'No room'), facTxt = facOf(m.o.facultyId) ? facOf(m.o.facultyId).last : 'No faculty';
       const who = ui.lens === 'faculty' ? roomTxt : ui.lens === 'section' ? roomTxt + ' · ' + facTxt : facTxt;
       const fixed = m.o.kind === 'svc' && m.o.setting === 'Fixed';
-      return `<button class="blk ${iss.some(x => x.level === 'error') ? 'bad' : ''}${lk(m.o)}" ${fixed ? '' : `draggable="true" data-drag="m" data-i="${m.i}"`} data-act="editmeet" data-id="${m.o.id}" style="top:${y(m.start)}px;height:${y(m.end) - y(m.start) - 2}px;background:${fg}" title="${esc(m.o.code + ' ' + m.o.label + ', ' + meetText(m) + (fixed ? ', time set by ' + m.o.college : ', drag to move') + (lk(m.o) ? '. Locked: ' + L.lockReason(s, m.o, pr) : ''))}"><b>${esc(m.o.code)}${m.kind === 'lab' ? ' lab' : ''}</b><span>${esc(m.o.label)}</span><span>${esc(who)}</span></button>`;
+      return `<button class="blk ${iss.some(x => x.level === 'error') ? 'bad' : ''}${lk(m.o)}" data-flip="${m.o.id}:${m.i}" ${fixed ? '' : `draggable="true" data-drag="m" data-i="${m.i}"`} data-act="editmeet" data-id="${m.o.id}" style="top:${y(m.start)}px;height:${y(m.end) - y(m.start) - 2}px;background:${fg}" title="${esc(m.o.code + ' ' + m.o.label + ', ' + meetText(m) + (fixed ? ', time set by ' + m.o.college : ', drag to move') + (lk(m.o) ? '. Locked: ' + L.lockReason(s, m.o, pr) : ''))}"><b>${esc(m.o.code)}${m.kind === 'lab' ? ' lab' : ''}</b><span>${esc(m.o.label)}</span><span>${esc(who)}</span></button>`;
     }).join('')}</div>`).join('');
   const times = []; for (let t = start; t < end; t += 60) times.push(`<span style="top:${y(t)}px">${L.fmt(t).replace(':00', '')}</span>`);
   const errs = issues.filter(x => x.level === 'error'), warns = issues.filter(x => x.level === 'warn');
@@ -313,7 +316,7 @@ function viewSchedule() {
       ${noFac.length ? `<p class="small muted" style="margin:0">${noFac.length} classes of this section have no faculty yet. Assign them on Loading first.</p>` : ''}
       ${ui.lens === 'section' ? (() => { const w = termIncoming().filter(o => L.sectionKey(o) === ui.ent && !(o.meetings || []).length); return w.length ? `<p class="small muted" style="margin:0">${w.length} incoming ${w.length === 1 ? 'class' : 'classes'} from other units still waiting: ${w.map(o => esc(o.code)).join(', ')}. Generate holds slots for them, or <a href="#servicing/incoming">set their times</a>.</p>` : ''; })() : ''}
       <h3>Checks</h3>
-      ${errs.length || warns.length ? `<ul class="issues">${errs.concat(warns).map(x => `<li class="${x.level === 'error' ? 'err' : 'warn'}"><b>${esc(x.o.code)} ${esc(x.o.label)}</b>, ${esc(meetText(x.m))}: ${esc(x.text)}</li>`).join('')}</ul>` : `<p class="ok" style="margin:0">No clashes or rule problems in this view.</p>`}
+      ${errs.length || warns.length ? `<ul class="issues">${errs.concat(warns).map(x => `<li class="${x.level === 'error' ? 'err' : 'warn'}"><b>${esc(x.o.code)} ${esc(x.o.label)}</b>, ${esc(meetText(x.m))}: ${esc(x.text)}</li>`).join('')}</ul>` : `<p class="ok" data-pop="clear" style="margin:0">No clashes or rule problems in this view.</p>`}
       <p class="small muted" style="margin:0">Shaded band: lunch window. Red outline: a rule is broken. Drag a class to move it, or click it to edit days, times and room.</p></aside></div>
     ${printBox(doc(ui.lens === 'faculty' ? 'CLASS SCHEDULE' : ui.lens === 'section' ? 'SECTION SCHEDULE' : 'ROOM SCHEDULE', `<p style="text-align:center"><b>${esc((opts.find(o => o[0] === ui.ent) || [, ''])[1])}</b></p>
       ${printWeek(mts.map(m => m).concat(cons.map(c => ({ ...c, cons: true }))), ui.lens === 'faculty' ? 'room' : ui.lens === 'room' ? 'faculty' : 'both')}
@@ -580,6 +583,96 @@ function importReview(people) {
   dlg.returnValue = ''; dlg.showModal();
 }
 
+// ---------- Term progress: the main element of the Term page ----------
+function termTrack() {
+  const { steps, done, firstOpen } = readinessData();
+  const nd = steps.filter((st, i) => done(st, i)).length;
+  const NEXT = [st => ['Add this term\'s sections and servicing requests', '#term/sections', 'Open Sections'],
+    ([, n, of]) => [`${of - n} ${of - n === 1 ? 'class still needs' : 'classes still need'} a faculty member`, '#loading', 'Go to Loading'],
+    ([, n, of]) => [`${of - n} staffed ${of - n === 1 ? 'class still needs' : 'classes still need'} times`, '#schedule', 'Go to Schedule'],
+    ([, n]) => [`${n} ${n === 1 ? 'clash or rule problem' : 'clashes or rule problems'} to fix`, '#schedule', 'Go to Schedule'],
+    ([, n, of]) => [`${of - n} incoming ${of - n === 1 ? 'class' : 'classes'} not yet confirmed by the other unit`, '#servicing/incoming', 'Go to Servicing'],
+    ([, n, of]) => [`${of - n} faculty ${of - n === 1 ? 'program' : 'programs'} to print`, '#faculty', 'Go to Faculty'],
+    ([, n, of]) => [`${of - n} printed ${of - n === 1 ? 'program' : 'programs'} to have signed`, '#faculty', 'Go to Faculty']];
+  const [txt, href, btn] = firstOpen < 0 ? ['Every step is complete. The term is ready.', '#print/all', 'Print all programs'] : NEXT[firstOpen](steps[firstOpen]);
+  const fillTo = firstOpen < 0 ? 100 : firstOpen / (steps.length - 1) * 100;
+  return `<section class="panel lead track" aria-label="Term progress"><div class="ph"><h3>Term progress</h3><span class="small muted"><span data-cnt="track-n">${nd}</span> of ${steps.length} steps complete</span></div>
+    <div class="tnodes"><div class="tline" data-mk="track"><i style="width:${fillTo}%"></i></div>
+    ${steps.map((st, i) => { const ok = done(st, i), now = i === firstOpen; const [name, n, of] = st;
+      return `<a class="tnode ${ok ? 'done' : now ? 'now' : ''}" href="${st[3]}"><span class="tdot" data-step="t${i}">${ok ? STEP_TICK : i + 1}</span><b>${esc(name)}</b><span class="small muted">${i === 3 ? (n ? n + ' left' : ok ? 'None' : '—') : of == null ? n : n + ' of ' + of}</span></a>`; }).join('')}</div>
+    <div class="tnext"><span><span class="muted">${firstOpen < 0 ? 'Done' : 'Next'}</span> ${esc(txt)}</span><a class="btn main" href="${href}">${btn}</a></div></section>`;
+}
+// Progress ring for small summaries (servicing colleges).
+function ring(n, of, key) {
+  const r = 22, c = 2 * Math.PI * r, k = of ? n / of : 0;
+  return `<svg class="ring" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="${r}" fill="none" stroke="var(--s3)" stroke-width="6"/><circle class="ringv${k >= 1 ? ' full' : ''}" data-ring="${esc(key)}" cx="28" cy="28" r="${r}" fill="none" stroke-width="6" stroke-linecap="round" transform="rotate(-90 28 28)" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - k)}"/></svg>`;
+}
+// Department load at a glance, above the faculty gallery.
+function deptStrip() {
+  const T = term(); const rows = active().map(f => { const h = L.loadOf(S(), f.id, T), lim = L.limits(S(), f); return { h, st: L.status(h, lim) }; });
+  const tot = rows.reduce((a, r) => a + r.h, 0); const cnt = k => rows.filter(r => r.st === k).length;
+  const parts = [['Under', 'var(--tx3)'], ['Full', 'var(--ok)'], ['Over', 'var(--amber)'], ['Over cap', 'var(--redb)']].map(([k, c]) => [k, c, cnt(k)]);
+  return `<section class="panel lead strip"><div class="stripfig"><span class="num heronum" data-cnt="dept-h">${tot}</span><span class="sub">contact hours this term across ${rows.length} faculty</span></div>
+    <div class="stripbar" role="img" aria-label="${parts.map(([k, , n]) => n + ' ' + k).join(', ')}">${parts.filter(x => x[2]).map(([k, c, n]) => `<i data-mk="seg-${k}" style="flex:${n};background:${c}"></i>`).join('')}</div>
+    <div class="row small" style="gap:16px">${parts.map(([k, c, n]) => `<span class="row" style="gap:6px"><span class="dot" style="background:${c}"></span>${k} <b data-cnt="dept-${k}">${n}</b></span>`).join('')}</div></section>`;
+}
+
+// ---------- Motion: quick, once, and only in answer to something that changed ----------
+const EASE = 'cubic-bezier(.2,.7,.2,1)';
+const motionOn = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const nthKey = (map, k) => { let i = 0; while (map.has(k + '#' + i)) i++; return k + '#' + i; };
+function motionSnap() {
+  const snap = { meters: new Map(), counts: new Map(), flips: new Map(), done: new Set(), pops: new Set(), rings: new Map() };
+  app.querySelectorAll('[data-mk]').forEach(el => { const i = el.matches('i') ? el : el.querySelector(':scope > i'); if (i) snap.meters.set(nthKey(snap.meters, el.dataset.mk), i.style.width || i.style.flex); });
+  app.querySelectorAll('[data-cnt]').forEach(el => snap.counts.set(el.dataset.cnt, parseFloat(el.textContent)));
+  app.querySelectorAll('[data-flip]').forEach(el => snap.flips.set(el.dataset.flip, el.getBoundingClientRect()));
+  document.querySelectorAll('#app [data-step], #ready [data-step]').forEach(el => { if (el.closest('.done') || el.classList.contains('done')) snap.done.add(el.dataset.step); });
+  app.querySelectorAll('[data-pop]').forEach(el => snap.pops.add(el.dataset.pop));
+  app.querySelectorAll('[data-ring]').forEach(el => snap.rings.set(el.dataset.ring, el.getAttribute('stroke-dashoffset')));
+  return snap;
+}
+function countTo(el, from, to, ms = 520, delay = 0) {
+  if (!isFinite(from) || !isFinite(to) || from === to) return;
+  const dec = String(to).includes('.') ? 1 : 0; el.textContent = from.toFixed(dec);
+  const t0 = performance.now() + delay;
+  const f = t => { const k = Math.max(0, Math.min(1, (t - t0) / ms)); el.textContent = (from + (to - from) * (1 - Math.pow(1 - k, 3))).toFixed(dec); if (k < 1) requestAnimationFrame(f); };
+  requestAnimationFrame(f);
+}
+let flyQueue = null;
+function flyPrep(els) { flyQueue = els.filter(Boolean).map(el => ({ key: el.dataset.id, rect: el.getBoundingClientRect(), html: el.outerHTML })); }
+function motionRun(snap, keep) {
+  const stagger = ui.stagger; ui.stagger = false;
+  if (!motionOn()) { flyQueue = null; return; }
+  if (!keep) { // a new page: content rises in, bars fill and figures count up
+    [...app.children].forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: Math.min(i, 5) * 60, easing: EASE, fill: 'backwards' }));
+    app.querySelectorAll('.gcard').forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(12px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 120 + Math.min(i, 24) * 35, easing: EASE, fill: 'backwards' }));
+    app.querySelectorAll('[data-mk]').forEach((el, i) => { const b = el.matches('i') ? el : el.querySelector(':scope > i'); if (b && b.style.width) b.animate([{ width: '0%' }, { width: b.style.width }], { duration: 700, delay: 150 + Math.min(i, 20) * 25, easing: EASE, fill: 'backwards' }); });
+    app.querySelectorAll('.lead [data-cnt]').forEach(el => countTo(el, 0, parseFloat(el.textContent), 700, 150));
+    app.querySelectorAll('[data-ring]').forEach(el => { const c = el.getAttribute('stroke-dasharray'); el.animate([{ strokeDashoffset: c }, { strokeDashoffset: el.getAttribute('stroke-dashoffset') }], { duration: 800, delay: 200, easing: EASE, fill: 'backwards' }); });
+    return;
+  }
+  // the same page changed: bars and rings move to their new value, numbers count, blocks slide or settle
+  const seen = new Map(); let mi = 0;
+  app.querySelectorAll('[data-mk]').forEach(el => { const b = el.matches('i') ? el : el.querySelector(':scope > i'); if (!b) return; const k = nthKey(seen, el.dataset.mk); seen.set(k, 1);
+    const w0 = snap.meters.get(k), w1 = b.style.width; if (w0 && w1 && w0 !== w1) { b.animate([{ width: w0 }, { width: w1 }], { duration: 560, delay: stagger ? mi++ * 110 : 0, easing: EASE, fill: 'backwards' }); } });
+  let ci = 0;
+  app.querySelectorAll('[data-cnt]').forEach(el => { const v0 = snap.counts.get(el.dataset.cnt), v1 = parseFloat(el.textContent); if (v0 != null && v0 !== v1) { countTo(el, v0, v1, 520, stagger ? ci++ * 110 : 0); el.animate([{ color: 'var(--amber)' }, { color: 'inherit' }], { duration: 900, delay: stagger ? (ci - 1) * 110 : 0 }); } });
+  app.querySelectorAll('[data-ring]').forEach(el => { const o0 = snap.rings.get(el.dataset.ring), o1 = el.getAttribute('stroke-dashoffset'); if (o0 && o0 !== o1) el.animate([{ strokeDashoffset: o0 }, { strokeDashoffset: o1 }], { duration: 600, easing: EASE }); });
+  if (snap.flips.size) app.querySelectorAll('[data-flip]').forEach(el => { const r0 = snap.flips.get(el.dataset.flip), r1 = el.getBoundingClientRect();
+    if (!r0) el.animate([{ transform: 'scale(.94)', opacity: 0.35 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: EASE });
+    else if (Math.abs(r0.left - r1.left) > 1 || Math.abs(r0.top - r1.top) > 1) el.animate([{ transform: `translate(${r0.left - r1.left}px,${r0.top - r1.top}px)` }, { transform: 'none' }], { duration: 420, easing: EASE }); });
+  document.querySelectorAll('#app [data-step], #ready [data-step]').forEach(el => { const isDone = el.closest('.done') || el.classList.contains('done'); if (!isDone || snap.done.has(el.dataset.step)) return;
+    el.animate([{ transform: 'scale(.6)' }, { transform: 'scale(1.18)' }, { transform: 'none' }], { duration: 420, easing: EASE });
+    const path = el.querySelector('path'); if (path) path.animate([{ strokeDasharray: 24, strokeDashoffset: 24 }, { strokeDasharray: 24, strokeDashoffset: 0 }], { duration: 380, delay: 120, easing: EASE, fill: 'backwards' }); });
+  app.querySelectorAll('[data-pop]').forEach(el => { if (!snap.pops.has(el.dataset.pop)) el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: EASE }); });
+  if (flyQueue) { const q = flyQueue; flyQueue = null;
+    q.forEach((f, i) => { const to = app.querySelector(`[data-flyto="${CSS.escape(f.key)}"]`); if (!to) return; const r1 = to.getBoundingClientRect();
+      const g = document.createElement('div'); g.className = 'flyghost'; g.innerHTML = f.html; Object.assign(g.style, { left: f.rect.left + 'px', top: f.rect.top + 'px', width: f.rect.width + 'px', height: f.rect.height + 'px' }); document.body.append(g);
+      to.animate([{ opacity: 0 }, { opacity: 0, offset: 0.7 }, { opacity: 1 }], { duration: 620 + i * 90, easing: EASE });
+      const mv = `translate(${r1.left - f.rect.left}px,${r1.top - f.rect.top}px) scale(${r1.width / f.rect.width},${r1.height / f.rect.height})`;
+      g.animate([{ transform: 'none', opacity: 1 }, { transform: mv, opacity: 1, offset: 0.8 }, { transform: mv, opacity: 0 }], { duration: 620, delay: i * 90, easing: EASE, fill: 'both' }).onfinish = () => g.remove(); }); }
+}
+
 // ---------- Generate: choice, progress overlay, three options ----------
 const CLASH_TXT = /same faculty\)|for the same section|^Room .* is taken/;
 const STYLES = [['balanced', 'Balanced', 'Spreads each section\'s classes across the week.'], ['compact', 'Compact', 'Fewer days on campus and fewer long gaps between classes.'], ['mornings', 'Mornings first', 'Places classes as early in the day as the rules allow.']];
@@ -744,8 +837,8 @@ function viewServicing(sub) {
   if (view === 'incoming') return `<div class="pagehead"><div><h1>Servicing</h1><p>${esc(term())} · ${inc.filter(o => o.status === 'Confirmed').length} of ${inc.length} incoming classes confirmed</p></div><div class="row"><a class="btn quiet" href="#term/providers">Providers</a></div></div>${seg}${incomingPanel(inc)}`;
   const byCol = {}; offs.forEach(o => { const c = byCol[o.college] = byCol[o.college] || { n: 0, staffed: 0, hrs: 0 }; c.n++; c.hrs += hrs(o); if (o.facultyId) c.staffed++; });
   return `<div class="pagehead"><div><h1>Servicing</h1><p>${esc(term())} · ${reqs.length} requests, ${offs.length} sections</p></div></div>${seg}
-    ${Object.keys(byCol).length ? `<div class="grid" style="margin-bottom:16px">${Object.entries(byCol).map(([c, v]) => `<div class="card ccard" style="--cc:${esc(college(c).hex)}"><div class="row" style="flex-wrap:nowrap">${unitLogo('college:' + c, c)}<div style="min-width:0"><b>${esc(c)}</b><div class="small muted ccname">${esc(college(c).name)}</div></div></div>
-      <div class="row" style="margin-top:12px;align-items:baseline"><span class="num" style="font-size:28px">${v.staffed}/${v.n}</span><span class="sub small">sections staffed · ${v.hrs} hrs</span></div>${meter(v.staffed, { std: v.n, cap: v.n })}</div>`).join('')}</div>` : ''}
+    ${Object.keys(byCol).length ? `<div class="grid svcgrid" style="margin-bottom:16px">${Object.entries(byCol).map(([c, v]) => `<div class="card ccard" style="--cc:${esc(college(c).hex)}"><div class="row" style="flex-wrap:nowrap">${unitLogo('college:' + c, c)}<div style="min-width:0"><b>${esc(c)}</b><div class="small muted ccname">${esc(college(c).name)}</div></div></div>
+      <div class="row" style="margin-top:14px;flex-wrap:nowrap;gap:14px">${ring(v.staffed, v.n, 'svc-' + c)}<div><div><span class="num" style="font-size:28px" data-cnt="svc-${esc(c)}">${v.staffed}</span><span class="sub"> of ${v.n}</span></div><span class="sub small">sections staffed · ${v.hrs} hrs</span></div></div></div>`).join('')}</div>` : ''}
     ${editTable('servicing')}`;
 }
 // A college or unit logo, uploaded once and kept with the data; until then, its initials in the college color.
@@ -811,6 +904,7 @@ function viewFaculty(id) {
   const rows = S().faculty.filter(f => !fl || (f.status || 'Not set') === fl).slice().sort((a, b) => a.last.localeCompare(b.last));
   const statuses = [...new Set(S().faculty.map(f => f.status || 'Not set'))].sort();
   return `<div class="pagehead"><div><h1>Faculty</h1><p>${active().length} active faculty members · ${esc(term())}</p></div><div class="row"><button class="btn" data-act="facform">Faculty form</button><a class="btn" href="#print/all">Print all programs</a><button class="btn main" data-act="addfac">Add faculty member</button></div></div>
+    ${deptStrip()}
     <div class="row" style="gap:6px;margin-bottom:16px" role="group" aria-label="Filter by status"><button class="fchip" data-act="ffilter" data-v="" aria-pressed="${!fl}">All</button>${statuses.map(s => `<button class="fchip" data-act="ffilter" data-v="${esc(s)}" aria-pressed="${fl === s}">${esc(s)}</button>`).join('')}</div>
     <div class="gallery">${(() => rows.map(f => { const h = L.loadOf(S(), f.id, term()), lim = L.limits(S(), f); const d = S().designations.filter(x => x.facultyId === f.id); const field = [...fieldsOf(f)][0]; const [fg, bg] = PILL[field] || ['#d9cbb4', '#26221f'];
       const ev = ui.vaultKey && (ui.vaultData.records.find(r => r.facultyId === f.id && r.term === term()));
@@ -978,7 +1072,7 @@ function distributeDialog(code) {
     if (b.dataset.up != null && total < secs.length) { rows[+b.dataset.up].n++; draw(); }
     if (b.dataset.dn != null && rows[+b.dataset.dn].n > 0) { rows[+b.dataset.dn].n--; draw(); } };
   dlg.onclose = () => { dlg.onclick = dlg.onclose = null; if (dlg.returnValue !== 'save') return; const sets = allot(); let n = 0;
-    update(st => rows.forEach((r, i) => sets[i].forEach(id => { st.offerings.find(o => o.id === id).facultyId = r.f.id; n++; })), 'Distribute ' + code);
+    ui.stagger = true; update(st => rows.forEach((r, i) => sets[i].forEach(id => { st.offerings.find(o => o.id === id).facultyId = r.f.id; n++; })), 'Distribute ' + code);
     ui.ticked = []; toast(`Assigned ${n} ${code} sections to ${rows.filter(r => r.n).length} faculty members.`); };
   dlg.showModal();
 }
@@ -1189,7 +1283,7 @@ function lockSoon() { clearTimeout(ui.idle); if (ui.vaultKey) ui.idle = setTimeo
 function lockVault() { ui.vaultKey = null; ui.vaultData = null; clearTimeout(ui.idle); if (location.hash.startsWith('#evaluation')) render(); }
 
 // ---------- Readiness: where the term stands ----------
-function readiness() {
+function readinessData() {
   const s = S(), T = term(), offs = termOfferings();
   const staffed = offs.filter(o => o.facultyId), timed = staffed.filter(o => !sessionsLeft(o).length || (o.kind === 'svc' && o.setting === 'Fixed' && o.meetings.length));
   let clashes = 0; for (const o of staffed) clashes += L.offeringIssues(s, o).filter(x => x.level === 'error').length;
@@ -1208,8 +1302,12 @@ function readiness() {
   ];
   const done = ([, n, of], i) => i === 0 ? n > 0 : i === 3 ? staffed.length > 0 && n === 0 : of === 0 ? i === 4 : n === of;
   const firstOpen = steps.findIndex((st, i) => !done(st, i));
+  return { steps, done, firstOpen, staffed, T };
+}
+function readiness() {
+  const { steps, done, firstOpen, staffed, T } = readinessData();
   return `<nav class="ready" aria-label="Term readiness"><span class="small muted">${esc(T)}</span>${steps.map((st, i) => { const [name, n, of, href, what] = st; const ok = done(st, i);
-    return `<a href="${href}" class="rstep ${ok ? 'done' : i === firstOpen ? 'now' : ''}" title="${esc(i === 3 ? n + ' ' + what : of == null ? n + ' ' + what : n + ' of ' + of + ' ' + what)}"><i aria-hidden="true"></i>${name}<span class="tab">${i === 3 ? (staffed.length ? n : '—') : of == null ? n : n + '/' + of}</span></a>`; }).join('')}</nav>`;
+    return `<a href="${href}" data-step="r${i}" class="rstep ${ok ? 'done' : i === firstOpen ? 'now' : ''}" title="${esc(i === 3 ? n + ' ' + what : of == null ? n + ' ' + what : n + ' of ' + of + ' ' + what)}"><i aria-hidden="true"></i>${name}<span class="tab">${i === 3 ? (staffed.length ? n : '—') : of == null ? n : n + '/' + of}</span></a>`; }).join('')}</nav>`;
 }
 
 // ---------- Command bar ( / ) ----------
@@ -1306,7 +1404,9 @@ function studentProfile(id) {
       ${Object.entries(groups).map(([k, list]) => { const [lv, sem] = k.split('|'); return `<div><div class="small muted" style="margin:8px 0 4px">Year ${lv}, ${sem} semester</div><table class="t"><tbody>${list.map(c => { const r = recOf(c.code); return `<tr><td style="width:1%">${subj(c.code) ? pill(c.code) : `<span class="chip">${esc(c.code)}</span>`}</td><td class="small sub">${esc((subj(c.code) || {}).title || c.cls || '')}${c.pre ? `<span class="muted"> · needs ${esc(c.pre)}</span>` : ''}</td><td style="width:150px"><select data-rec="${esc(st.id)}" data-code="${esc(c.code)}" aria-label="Result for ${esc(c.code)}">${RESULTS.map(v => `<option ${v === r ? 'selected' : ''} value="${v}">${v || 'Not taken'}</option>`).join('')}</select></td></tr>`; }).join('')}</tbody></table></div>`; }).join('')}
     </section>
     ${STEP_ARROW}<div style="flex:1;display:flex;flex-direction:column;gap:16px;min-width:0">
-    <section class="panel ${ui.advSteps[1]}"><div class="ph"><h3 class="steph">${stepN(2, ui.advSteps[1])}Advised load, ${esc(T)}</h3><span class="small ${units > max ? 'err' : 'sub'}">${units} of ${max} units</span></div>
+    <section class="panel lead ${ui.advSteps[1]}"><div class="ph"><h3 class="steph">${stepN(2, ui.advSteps[1])}Advised load, ${esc(T)}</h3></div>
+      <div class="row" style="align-items:baseline;justify-content:space-between"><span><span class="num heronum" data-cnt="units">${units}</span> <span class="sub">of ${max} units</span></span><span class="${units > max ? 'err' : 'sub'}">${units > max ? 'Over the limit' : picked.length + ' subjects'}</span></div>
+      <div class="meter" data-mk="units" style="margin:6px 0 10px"><i class="${units > max ? 'cap' : units === max ? 'full' : ''}" style="width:${Math.min(100, units / Math.max(max, 1) * 100)}%"></i></div>
       ${picked.length ? `<table class="t"><tbody>${picked.map(it => `<tr><td style="width:1%">${subj(it.code) ? pill(it.code) : esc(it.code)}</td><td>${sectionSel(it)}${clashOf(it) ? `<div class="small err">Clashes with ${esc(clashOf(it).code)}</div>` : ''}</td><td class="n">${+(subj(it.code) || {}).units || 3}</td><td style="width:1%"><button class="btn quiet sm" data-act="advdel" data-code="${esc(it.code)}">Remove</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nothing yet. Use Suggest a load, or add subjects below.</div>'}</section>
     <section class="panel"><h3>Can take this term</h3>${elig.filter(e => e.ok && !draft.items.some(i => i.code === e.code)).map(e => `<div class="row" style="justify-content:space-between"><span>${subj(e.code) ? pill(e.code) : esc(e.code)} <span class="small muted">year ${e.level}${e.own.length ? '' : subj(e.code) ? ' · no section this term yet' : ' · other department'}</span></span><button class="btn sm" data-act="advadd" data-code="${esc(e.code)}">Add</button></div>`).join('') || '<p class="muted small" style="margin:0">No other subjects are open to this student this term.</p>'}
       <h3>Not yet</h3><ul class="issues small">${elig.filter(e => !e.ok).slice(0, 14).map(e => `<li class="muted"><b>${esc(e.code)}</b>: ${e.missing.length ? 'needs ' + esc(e.missing.join(', ')) : 'offered in the ' + esc(e.sem) + ' semester'}</li>`).join('')}</ul></section></div></div>
@@ -1329,7 +1429,7 @@ function viewExams() {
     <div class="row"><button class="btn main" data-act="genexam">Make timetable</button>${ex ? '<button class="btn quiet" data-act="print">Print</button>' : ''}</div></div>
     ${(() => { const e1 = ex || c.startDate ? 'done' : 'now', e2 = ex ? 'done' : c.startDate ? 'now' : '';
       return `<section class="panel ${e1}" style="margin-bottom:16px"><div class="ph"><h3 class="steph">${stepN(1, e1)}Exam settings</h3><span class="small muted">${c.startDate ? '' : 'Set the first exam day'}</span></div><div class="form">${field('period', 'Exam period')}${field('startDate', 'First exam day', 'date')}${field('days', 'Number of exam days', 'number')}${field('hours', 'Exam hours')}${field('lecMin', 'Minutes, lecture-only subjects', 'number')}${field('labMin', 'Minutes, subjects with lab', 'number')}</div><p class="small muted" style="margin:0">Sundays are skipped. Noon to 1 PM stays free. Rooms marked "Can host exams" on Term → Rooms are used.</p></section>
-    <section class="panel ${e2}"><div class="ph"><h3 class="steph">${stepN(2, e2)}Timetable</h3>${ex ? `<span class="small muted">${ex.slots.length} ${ex.slots.length === 1 ? 'exam' : 'exams'} placed</span>` : ''}</div>
+    <section class="panel ${ex ? 'lead ' : ''}${e2}"><div class="ph"><h3 class="steph">${stepN(2, e2)}Timetable</h3>${ex ? `<span class="small muted">${ex.slots.length} ${ex.slots.length === 1 ? 'exam' : 'exams'} placed</span>` : ''}</div>
       ${ex ? `${ex.failed.length ? `<p class="err" style="margin:0">Could not fit: ${esc(ex.failed.join(', '))}. Add an exam day or a room.</p>` : ''}${table}` : `<div class="empty">No timetable yet for this period. ${c.startDate ? 'Choose Make timetable.' : 'Set the exam settings above, then choose Make timetable.'} Staffed classes are needed first.</div>`}</section>`; })()}
     ${ex ? printBox(doc(c.period.toUpperCase() + ' EXAMINATION SCHEDULE', table.replace(/<span class="pill[^>]*>([^<]*)<\/span>/g, '$1'), T)) : ''}`;
 }
@@ -1346,7 +1446,7 @@ function viewReports(k) {
   const key = REPORTS[k] ? k : 'faculty'; const [title, area, make] = REPORTS[key]; const rows = make();
   return `<div class="pagehead"><div><h1>Reports</h1><p>${esc(term())} · Tables for accreditation evidence. Download as CSV to open in Sheets or Excel.</p></div><div class="row"><button class="btn" data-act="csv" data-k="${key}">Download CSV</button><button class="btn quiet" data-act="print">Print</button></div></div>
     <div class="seg" role="group" aria-label="Report" style="margin-bottom:16px">${Object.entries(REPORTS).map(([k2, [t]]) => `<button aria-pressed="${k2 === key}" data-go="#reports/${k2}">${t}</button>`).join('')}</div>
-    <section class="panel"><div class="ph"><h3>${esc(title)}</h3><span class="small muted">Suggested for ${esc(area)}</span></div>${rows.length > 1 ? `<div class="scroll"><table class="t"><thead><tr>${rows[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1).map(r => `<tr>${r.map(v => `<td${typeof v === 'number' ? ' class="n"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing to report yet.</div>'}</section>
+    <section class="panel paper"><div class="ph"><h3>${esc(title)}</h3><span class="small">Suggested for ${esc(area)}</span></div>${rows.length > 1 ? `<div class="scroll"><table class="t"><thead><tr>${rows[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1).map(r => `<tr>${r.map(v => `<td${typeof v === 'number' ? ' class="n"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing to report yet.</div>'}</section>
     ${printBox(doc(title.toUpperCase(), `<table><thead><tr>${rows[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1).map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`))}`;
 }
 function downloadCsv(key) {
@@ -1421,7 +1521,7 @@ document.addEventListener('click', async e => {
   if (a === 'opensubj') { ui.open = ui.open === b.dataset.code ? null : b.dataset.code; render(); }
   if (a === 'tick') { if (ui.ticked.includes(id)) ui.ticked = ui.ticked.filter(x => x !== id); else if (b.getAttribute('aria-disabled') !== 'true') ui.ticked.push(id); render(); }
   if (a === 'assign') {
-    const fid = ui.sel, ids = ui.ticked.slice(); ui.ticked = [];
+    const fid = ui.sel, ids = ui.ticked.slice(); flyPrep(ids.map(i => app.querySelector(`.sec[data-id="${CSS.escape(i)}"]`))); ui.ticked = [];
     update(s => s.offerings.forEach(o => { if (ids.includes(o.id)) o.facultyId = fid; }), 'Assign classes');
     const nx = facRows().find(r => r.f.id !== fid && r.need > 0); ui.next = nx ? nx.f.id : null; render();
   }
@@ -1574,6 +1674,6 @@ joinOldSplits(Store.state);
 Promise.all(Object.keys(Store.state.logos).filter(k => !k.startsWith('__') && !Store.state.logoMeta[k]).map(async k => { Store.state.logoMeta[k] = { dark: await isDarkLogo(Store.state.logos[k]) }; })).then(n => { if (n.length) persist(); }); // also fills in fields a backup from an older version lacks
 syncOfferings(Store.state); persist(); // first sync is not an undoable step
 ensureBlocks();
-let redraw = null; onChange(() => { clearTimeout(redraw); redraw = setTimeout(render, 0); }); // after focus has moved, so Tab lands where expected
+let redraw = null; onChange(() => { clearTimeout(redraw); redraw = setTimeout(render, 0); if (motionOn()) { const el = $('#savestate'); if (el) el.animate([{ color: 'var(--ok)' }, { color: 'var(--ok)', offset: 0.3 }, { color: '' }], { duration: 1200 }); } }); // after focus has moved, so Tab lands where expected
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
