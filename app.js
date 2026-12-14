@@ -25,7 +25,7 @@ function pill(code) {
 }
 const term = () => S().term;
 // Subjects a faculty member has handled in any term, learned from loading.
-const taughtBefore = fid => new Set(S().offerings.filter(o => o.facultyId === fid).map(o => o.code).concat(S().taught.filter(t => t.facultyId === fid).map(t => t.code)));
+const taughtBefore = fid => new Set(S().offerings.filter(o => o.facultyId === fid).map(o => o.code).concat((S().taught || []).filter(t => t.facultyId === fid).map(t => t.code)));
 // Fields a faculty member works in: disciplines of subjects taught or qualified, and words in their specialization.
 function fieldsOf(f) {
   const set = new Set([...taughtBefore(f.id), ...f.quals].map(c => (subj(c) || {}).discipline).filter(Boolean));
@@ -88,7 +88,13 @@ function render() {
   const sy = window.scrollY, lists = [...app.querySelectorAll('.scroll, .subjscroll')].map(x => x.scrollTop);
   const act = document.activeElement, fkey = app.contains(act) ? keyOf(act) : null;
   const sel = act && 'selectionStart' in act ? [act.selectionStart, act.selectionEnd] : null;
-  draw();
+  try { draw(); }
+  catch (err) {
+    console.error(err);
+    app.innerHTML = `<section class="panel" style="max-width:640px"><h2>This page could not be shown</h2><p class="sub" style="margin:0">Your data is safe on this device. Press <b>Back up</b> to save a copy, then reload with Ctrl + Shift + R. If this keeps happening, send this message to whoever maintains PLATE:</p><pre class="code">${esc(err && err.stack || err)}</pre></section>`;
+    try { headerState(); } catch { }
+    return;
+  }
   if (!keep) return;
   app.querySelectorAll('.scroll, .subjscroll').forEach((x, i) => { if (lists[i] != null) x.scrollTop = lists[i]; });
   window.scrollTo(0, sy);
@@ -890,6 +896,7 @@ window.addEventListener('plate-save-failed', () => alert('PLATE could not save o
 window.addEventListener('hashchange', () => { render(); app.focus({ preventScroll: true }); window.scrollTo(0, 0); });
 
 await load();
+Store.upgrade(Store.state); // also fills in fields a backup from an older version lacks
 syncOfferings(Store.state); persist(); // first sync is not an undoable step
 let redraw = null; onChange(() => { clearTimeout(redraw); redraw = setTimeout(render, 0); }); // after focus has moved, so Tab lands where expected
 render();
