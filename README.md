@@ -22,6 +22,7 @@ PLATE runs in the browser and keeps its data on the device that opens it. It wor
 - **Students:** grades by curriculum, prerequisite checks, suggested load without clashes, advising slip.
 - **Exams:** timetable for Biology and Environmental Science sections with proctors.
 - **Reports:** faculty profile, load history, room use, servicing, classes per section, as CSV or print.
+- **Servicing, both ways:** classes you teach for other colleges (numbered sections, ranges, Distribute), and classes other units teach your sections (NSTP, PE, GE, math, languages, IT). Generate holds slots for those and prints an offer sheet per unit; confirmed times stay fixed.
 - **Scenarios:** save the term's arrangement, try another, compare, switch back.
 - **Google Sheets copy:** Term → Data. Uses `sync.gs` as an Apps Script web app.
 

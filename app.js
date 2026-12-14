@@ -36,7 +36,8 @@ function fieldsOf(f) {
   return set;
 }
 const prefRank = (fid, code) => { const p = L.prefOf(S(), fid, term()); return !p ? '' : p.c1 === code ? '1st' : p.c2 === code ? '2nd' : p.c3 === code ? '3rd' : ''; };
-const termOfferings = () => S().offerings.filter(o => o.term === term());
+const termOfferings = () => S().offerings.filter(o => o.term === term() && o.kind !== 'in');
+const termIncoming = () => S().offerings.filter(o => o.term === term() && o.kind === 'in');
 const active = () => S().faculty.filter(f => !/^no/i.test(f.active || 'Yes'));
 function toast(msg) { document.querySelectorAll('.toast').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 2600); }
 function meter(h, lim) {
@@ -58,6 +59,13 @@ function syncOfferings(s) {
       let o = s.offerings.find(x => x.kind === 'own' && x.sectionId === sec.id && x.code === code);
       if (!o) { o = { id: uid(), term: T, kind: 'own', sectionId: sec.id, code, facultyId: null, meetings: [] }; s.offerings.push(o); }
       Object.assign(o, { label: sec.name, college: 'CAS', students: +sec.students || 0, program: sec.program });
+      keep.add(o.id);
+    }
+    for (const code of L.incomingSubjects(s, sec, sem)) {
+      let o = s.offerings.find(x => x.kind === 'in' && x.sectionId === sec.id && x.code === code);
+      const p = L.providerOf(s, code);
+      if (!o) { o = { id: uid(), term: T, kind: 'in', sectionId: sec.id, code, facultyId: null, meetings: [], status: 'Waiting', hours: p ? +p.hours || 3 : 3 }; s.offerings.push(o); }
+      Object.assign(o, { label: sec.name, college: p ? p.unit : 'Other units', provider: p ? p.unit : 'Other units', students: +sec.students || 0, program: sec.program });
       keep.add(o.id);
     }
   }
@@ -106,7 +114,7 @@ function render() {
   if (fkey) { let el = null; try { el = app.querySelector(fkey); } catch { } if (el) { el.focus({ preventScroll: true }); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch { } } }
 }
 function draw() {
-  const [r, arg] = (location.hash.slice(1) || 'loading').split('/');
+  const [r, ...rest] = (location.hash.slice(1) || 'loading').split('/'); const arg = rest.length ? rest.join('/') : undefined;
   document.querySelectorAll('nav.main a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + r));
   app.innerHTML = (routes[r] || viewLoading)(arg ? decodeURIComponent(arg) : null);
   $('#ready').innerHTML = r === 'evaluation' || r === 'print' ? '' : readiness();
@@ -146,7 +154,7 @@ function editTable(name, extraFilter) {
   </tbody></table></div>` : `<div class="empty">No rows yet.</div>`}${T.cols.some(c => c[2] === 'combo') ? `<datalist id="subjcodes">${S().subjects.map(s => `<option value="${esc(s.code)}">${esc(s.title)}</option>`).join('')}</datalist>` : ''}</section>`;
 }
 function viewTerm(sub) {
-  const s = S(); const tabs = [['sections', 'Sections'], ['scenarios', 'Scenarios'], ['settings', 'Rules'], ['subjects', 'Subjects'], ['curriculum', 'Curriculum'], ['rooms', 'Rooms'], ['colleges', 'Colleges'], ['walks', 'Walking times'], ['print', 'Print'], ['data', 'Data']];
+  const s = S(); const tabs = [['sections', 'Sections'], ['scenarios', 'Scenarios'], ['settings', 'Rules'], ['subjects', 'Subjects'], ['curriculum', 'Curriculum'], ['rooms', 'Rooms'], ['colleges', 'Colleges'], ['walks', 'Walking times'], ['providers', 'Providers'], ['print', 'Print'], ['data', 'Data']];
   const cur = tabs.some(t => t[0] === sub) ? sub : 'sections';
   let body = '';
   if (cur === 'settings') {
@@ -273,6 +281,7 @@ function viewSchedule() {
     ${mts.filter(m => m.day === d).map(m => {
       const iss = L.checkMeeting(s, m.o, m, m.i); iss.forEach(x => issues.push({ ...x, o: m.o, m }));
       const [fg] = PILL[(subj(m.o.code) || {}).discipline] || ['#d9cbb4'];
+      if (m.o.kind === 'in') return `<button class="blk inc st-${(m.o.status || 'Waiting').toLowerCase()}" ${m.o.status === 'Confirmed' ? '' : `draggable="true" data-drag="m" data-i="${m.i}"`} data-act="editmeet" data-id="${m.o.id}" style="top:${y(m.start)}px;height:${y(m.end) - y(m.start) - 2}px" title="${esc(m.o.code + ', ' + m.o.provider + ', ' + (m.o.status || '') + ', ' + meetText(m))}"><b>${esc(m.o.code)}</b><span>${esc(m.o.provider)}</span><span>${esc(m.o.status === 'Confirmed' ? 'Confirmed' : 'Offered')}</span></button>`;
       const roomTxt = m.room || (m.o.kind === 'svc' ? m.o.college + ' room' : 'No room'), facTxt = facOf(m.o.facultyId) ? facOf(m.o.facultyId).last : 'No faculty';
       const who = ui.lens === 'faculty' ? roomTxt : ui.lens === 'section' ? roomTxt + ' · ' + facTxt : facTxt;
       const fixed = m.o.kind === 'svc' && m.o.setting === 'Fixed';
@@ -290,6 +299,7 @@ function viewSchedule() {
     <aside class="panel" style="width:340px;flex:none">
       ${mineUnplaced.length ? `<h3>Needs times</h3><p class="small muted" style="margin:0">Drag a session onto the week, or click it to set the time by hand.</p>${mineUnplaced.map(o => sessionsLeft(o).map((p, k) => `<button class="btn sm chipdrag" draggable="true" data-drag="new" data-id="${o.id}" data-k="${k}" data-act="editmeet" style="justify-content:flex-start">${esc(o.code)} ${esc(o.label)} · ${p.kind === 'lab' ? 'lab' : 'lecture'} ${p.mins / 60} hrs</button>`).join('')).join('')}` : ''}
       ${noFac.length ? `<p class="small muted" style="margin:0">${noFac.length} classes of this section have no faculty yet. Assign them on Loading first.</p>` : ''}
+      ${ui.lens === 'section' ? (() => { const w = termIncoming().filter(o => L.sectionKey(o) === ui.ent && !(o.meetings || []).length); return w.length ? `<p class="small muted" style="margin:0">${w.length} incoming ${w.length === 1 ? 'class' : 'classes'} from other units still waiting: ${w.map(o => esc(o.code)).join(', ')}. Generate holds slots for them, or <a href="#servicing/incoming">set their times</a>.</p>` : ''; })() : ''}
       <h3>Checks</h3>
       ${errs.length || warns.length ? `<ul class="issues">${errs.concat(warns).map(x => `<li class="${x.level === 'error' ? 'err' : 'warn'}"><b>${esc(x.o.code)} ${esc(x.o.label)}</b>, ${esc(meetText(x.m))}: ${esc(x.text)}</li>`).join('')}</ul>` : `<p class="ok" style="margin:0">No clashes or rule problems in this view.</p>`}
       <p class="small muted" style="margin:0">Shaded band: lunch window. Red outline: a rule is broken. Drag a class to move it, or click it to edit days, times and room.</p></aside></div>
@@ -299,10 +309,7 @@ function viewSchedule() {
 }
 const SCHED_END = 18 * 60, HOUR_PX = 48;
 // Sessions of a class that have no time yet, from its subject's lecture and lab hours.
-function sessionsLeft(o) {
-  const plan = L.sessionPlan(subj(o.code) || {}, o); const used = (o.meetings || []).slice();
-  return plan.filter(p => { const i = used.findIndex(m => m.kind === p.kind && m.end - m.start === p.mins); if (i >= 0) { used.splice(i, 1); return false; } return true; });
-}
+function sessionsLeft(o) { return L.sessionsMissing(subj(o.code), o); }
 // Drag a class on the week: every start time lights up as fits, fits with a cost, or blocked.
 function startScheduleDrag(e, el) {
   const o = S().offerings.find(x => x.id === el.dataset.id); if (!o) return;
@@ -387,16 +394,69 @@ function meetingDialog(id) {
 
 // ---------- Servicing ----------
 const SVC_COLS = [['college', 'College', 'select', () => S().colleges.map(c => c.code)], ['program', 'Program'], ['code', 'Subject', 'combo'], ['count', 'No. of sections', 'number'], ['names', 'Section names or ranges'], ['students', 'Students each', 'number'], ['setting', 'Time setting', 'select', () => ['Open', 'Within', 'Fixed']], ['days', 'Days'], ['start', 'Start'], ['end', 'End'], ['building', 'Building'], ['contact', 'Contact person'], ['received', 'Date received', 'date']];
+TABLES.providers = { title: 'Units that teach our sections', note: 'Subjects in your sections\' curricula that the department does not teach become incoming classes. Codes starting with these prefixes go to the unit (first match wins). Hours: weekly hours of each class. Days: Saturday or Weekdays.', add: () => ({ prefixes: '', unit: '', hours: 3, days: 'Weekdays', contact: '' }),
+  cols: [['prefixes', 'Code prefixes'], ['unit', 'Unit'], ['hours', 'Hours a week', 'number'], ['days', 'Days', 'select', () => ['Weekdays', 'Saturday']], ['contact', 'Contact email']] };
 TABLES.servicing = { title: 'Requests from other colleges', note: 'Section names: leave blank and PLATE numbers the sections (CBS-STS 01, 02 …); fill them in later and they keep their faculty and times. Ranges work: BSA 1A-1F, BSBA 1A-1J. A split works: BSA x6, BSBA x10. A pasted list works too. Time setting: Fixed means the college gave exact days and times. Within means it gave a window. Open means PLATE picks. Rooms are left to the receiving college.', filter: x => x.term === term(), add: () => ({ id: uid(), term: term(), college: 'CBS', program: '', code: 'STS103', count: 1, names: '', students: 45, setting: 'Open', days: '', start: '', end: '', building: '', contact: '', received: new Date().toISOString().slice(0, 10) }), cols: SVC_COLS };
-function viewServicing() {
+function viewServicing(sub) {
+  const view = sub === 'incoming' ? 'incoming' : 'outgoing';
   const reqs = S().servicing.filter(r => r.term === term());
-  const offs = termOfferings().filter(o => o.kind === 'svc');
+  const offs = termOfferings().filter(o => o.kind === 'svc'); const inc = termIncoming();
+  const seg = `<div class="seg" role="group" aria-label="Direction" style="margin-bottom:16px"><button aria-pressed="${view === 'outgoing'}" data-go="#servicing">We teach them · ${offs.length}</button><button aria-pressed="${view === 'incoming'}" data-go="#servicing/incoming">They teach our sections · ${inc.length}</button></div>`;
+  if (view === 'incoming') return `<div class="pagehead"><div><h1>Servicing</h1><p>${esc(term())} · ${inc.filter(o => o.status === 'Confirmed').length} of ${inc.length} incoming classes confirmed</p></div><div class="row"><a class="btn quiet" href="#term/providers">Providers</a></div></div>${seg}${incomingPanel(inc)}`;
   const byCol = {}; offs.forEach(o => { const c = byCol[o.college] = byCol[o.college] || { n: 0, staffed: 0, hrs: 0 }; c.n++; c.hrs += hrs(o); if (o.facultyId) c.staffed++; });
-  return `<div class="pagehead"><div><h1>Servicing</h1><p>${esc(term())} · ${reqs.length} requests, ${offs.length} sections</p></div></div>
+  return `<div class="pagehead"><div><h1>Servicing</h1><p>${esc(term())} · ${reqs.length} requests, ${offs.length} sections</p></div></div>${seg}
     ${Object.keys(byCol).length ? `<div class="grid" style="margin-bottom:16px">${Object.entries(byCol).map(([c, v]) => `<div class="card"><div class="row">${dot(c)}<b>${esc(c)}</b><span class="small muted">${esc(college(c).name)}</span></div><div class="row" style="margin-top:8px"><span class="num" style="font-size:28px">${v.staffed}/${v.n}</span><span class="sub small">sections staffed · ${v.hrs} hrs</span></div></div>`).join('')}</div>` : ''}
     ${editTable('servicing')}`;
 }
-
+const inTime = o => (o.meetings || []).map(meetText).join('; ');
+function incomingPanel(inc) {
+  if (!inc.length) return `<div class="empty">No incoming classes yet. They appear once your sections are set up under Term → Sections and their curriculum lists subjects other units teach.</div>`;
+  const by = {}; inc.forEach(o => (by[o.provider] = by[o.provider] || []).push(o));
+  const chip = st => `<span class="chip st-${st.toLowerCase()}">${st}</span>`;
+  return `<p class="small muted" style="margin:0 0 12px">Generate schedule holds a slot for each waiting class after placing your own; those holds are what you offer. When a unit sends its own time, set it and mark it confirmed. Confirmed times are fixed, and your classes are placed around them.</p>
+  ${Object.entries(by).sort().map(([unit, list]) => { const conf = list.filter(o => o.status === 'Confirmed').length, off = list.filter(o => o.status === 'Offered').length;
+    return `<section class="panel" style="margin-bottom:16px"><div class="ph"><div><h3>${esc(unit)}</h3><span class="small muted">${list.length} classes · ${conf} confirmed · ${off} offered · ${list.length - conf - off} waiting</span></div>
+      <div class="row">${off ? `<a class="btn sm" href="#print/offer/${encodeURIComponent(unit)}">Offer sheet</a><a class="btn sm quiet" href="${esc(offerEmail(unit, list))}" target="_blank" rel="noopener">Draft email</a><button class="btn sm quiet" data-act="confirmall" data-v="${esc(unit)}">Confirm all offered</button>` : ''}</div></div>
+      <table class="t"><thead><tr><th>Section</th><th>Subject</th><th class="n">Hrs</th><th>Status</th><th>Time</th><th>Their faculty</th><th></th></tr></thead><tbody>${list.sort((x, y) => x.label.localeCompare(y.label) || x.code.localeCompare(y.code)).map(o => `<tr><td>${esc(o.label)}</td><td>${esc(o.code)}</td><td class="n">${o.hours}</td><td>${chip(o.status || 'Waiting')}</td><td class="small">${esc(inTime(o)) || '<span class="muted">—</span>'}</td><td class="small">${esc(o.theirFaculty || '')}</td><td style="width:1%"><button class="btn sm" data-act="inedit" data-id="${o.id}">${o.status === 'Confirmed' ? 'Edit' : 'Set their time'}</button></td></tr>`).join('')}</tbody></table></section>`; }).join('')}`;
+}
+function offerEmail(unit, list) {
+  const p = (S().providers || []).find(x => x.unit === unit) || {};
+  const lines = list.filter(o => o.status === 'Offered').map(o => `${o.label} · ${o.code} · ${inTime(o)}`).join('\n');
+  const body = `Good day.\n\nFor ${term()}, the Department of Biology and Environmental Science proposes the following schedules for the classes your unit handles for our sections:\n\n${lines}\n\nPlease confirm, or send the times you prefer, on or before ${replyBy()}.\n\nThank you.\n\n${(S().settings['Prepared by'] || '').split(',').slice(0, 2).join(',')}`;
+  return 'https://mail.google.com/mail/?authuser=' + encodeURIComponent(S().settings['Department email'] || '') + '&' + new URLSearchParams({ view: 'cm', fs: '1', to: p.contact || '', su: 'Proposed schedules, ' + term() + ' (' + unit + ')', body }).toString();
+}
+function incomingDialog(id) {
+  const o = S().offerings.find(x => x.id === id); if (!o) return;
+  const ms = o.meetings || []; const st0 = ms[0];
+  let days = ms.map(m => L.DAYS[m.day]).join(', '), start = st0 ? st0.start : 480, end = st0 ? st0.end : 480 + Math.round((+o.hours || 3) * 60), status = o.status || 'Waiting', fac = o.theirFaculty || '';
+  const build = () => L.parseDays(days).map(d => ({ kind: 'lec', day: d, start, end, room: '' }));
+  const draw = () => {
+    const probe = { ...o, meetings: [] }; const shadow = { ...S(), offerings: S().offerings.map(x => x.id === o.id ? probe : x) };
+    const iss = build().flatMap(m => L.checkMeeting(shadow, probe, m).map(x => ({ ...x, m })));
+    dlg.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:14px"><h2>${esc(o.code)} · ${esc(o.label)}</h2><div class="small sub">${esc(o.provider)} · ${o.hours} hrs a week</div>
+      <div class="form" style="grid-template-columns:1fr 1fr 1fr">
+        <label class="f">Days<input data-in="days" value="${esc(days)}" placeholder="Tue, Thu"></label>
+        <label class="f">Start<select data-in="start">${timeOpts(start)}</select></label>
+        <label class="f">End<select data-in="end">${timeOpts(end, 450, 1200)}</select></label>
+        <label class="f">Status<select data-in="status">${['Waiting', 'Offered', 'Confirmed'].map(v => `<option ${v === status ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        <label class="f" style="grid-column:span 2">Their faculty (optional)<input data-in="fac" value="${esc(fac)}"></label></div>
+      ${iss.length ? `<ul class="issues">${iss.map(x => `<li class="${x.level === 'error' ? 'err' : 'warn'}">${esc(meetText(x.m))}: ${esc(x.text)}</li>`).join('')}</ul>` : build().length ? '<p class="ok small" style="margin:0">Fits this section\'s week.</p>' : ''}
+      <div class="row" style="justify-content:space-between"><button class="btn quiet danger" value="clear">Clear time</button><div class="row"><button class="btn quiet" value="cancel">Cancel</button><button class="btn main" value="save">Save</button></div></div></form>`;
+  };
+  draw();
+  dlg.onchange = e => { const t = e.target; if (!t.dataset.in) return; const k = t.dataset.in; if (k === 'days') days = t.value; if (k === 'start') { start = +t.value; if (end <= start) end = start + Math.round((+o.hours || 3) * 60); } if (k === 'end') end = +t.value; if (k === 'status') status = t.value; if (k === 'fac') fac = t.value; draw(); };
+  dlg.onclose = () => { const v = dlg.returnValue; dlg.onchange = dlg.onclose = null;
+    if (v === 'save') update(() => { o.meetings = build(); o.status = o.meetings.length ? status : 'Waiting'; o.theirFaculty = fac; }, 'Incoming time');
+    if (v === 'clear') update(() => { o.meetings = []; o.status = 'Waiting'; }, 'Clear incoming time'); };
+  dlg.showModal();
+}
+function offerSheet(unit) {
+  const list = termIncoming().filter(o => o.provider === unit && o.meetings && o.meetings.length).sort((x, y) => x.label.localeCompare(y.label) || x.code.localeCompare(y.code));
+  const body = `<p>To: <b>${esc(unit)}</b></p><p>The Department of Biology and Environmental Science proposes the following schedules for the classes your unit handles for our sections. Please confirm, or indicate the times you prefer, on or before <b>${esc(replyBy())}</b>.</p>
+    <table><thead><tr><th>Section</th><th>Subject</th><th class="c">Hours</th><th>Day</th><th>Time</th><th>Status</th></tr></thead><tbody>${list.map(o => `<tr><td>${esc(o.label)}</td><td>${esc(o.code)}</td><td class="c">${o.hours}</td><td>${o.meetings.map(m => L.DAYS[m.day]).join('<br>')}</td><td class="nw">${o.meetings.map(m => L.fmt(m.start) + '–' + L.fmt(m.end)).join('<br>')}</td><td>${esc(o.status)}</td></tr>`).join('') || '<tr><td colspan="6">No schedules to offer yet.</td></tr>'}</tbody></table>
+    <div class="sig two">${['Prepared by', 'Noted by'].filter(k => S().settings[k]).map(signatory).join('')}<div class="sigbox"><span>Received by:</span><div class="line"><b>&nbsp;</b><br>${esc(unit)}</div></div></div>`;
+  return `<div class="pagehead"><div><h1>Offer sheet</h1><p>${esc(unit)} · ${esc(term())} · legal size</p></div><div class="row"><a class="btn quiet" href="#servicing/incoming">Back</a><button class="btn main" data-act="print">Print</button></div></div>${printBox(doc('Proposed Class Schedules', body), true)}`;
+}
 // ---------- Faculty ----------
 const FAC_FIELDS = [['last', 'Last name'], ['first', 'First name'], ['mi', 'Middle initial'], ['post', 'Postnominals'], ['emp', 'Employee no.'], ['status', 'Status', ['', 'Permanent', 'Temporary', 'COS', 'Part-time']], ['rank', 'Academic rank'], ['email', 'Work email'], ['hired', 'Date hired', 'date'], ['spec', 'Specializations'], ['latestEnd', 'Latest end time (blank uses the rule)'], ['heat', 'Avoid hot rooms', ['', 'Yes', 'No']], ['ground', 'Prefers ground floor', ['', 'Yes', 'No']], ['unavailable', 'Unavailable times (e.g. Tue after 3:00 PM; Fri 1:00 to 4:00 PM)'], ['active', 'Active', ['Yes', 'No']]];
 function viewFaculty(id) {
@@ -576,6 +636,22 @@ function distributeDialog(code) {
     ui.ticked = []; toast(`Assigned ${n} ${code} sections to ${rows.filter(r => r.n).length} faculty members.`); };
   dlg.showModal();
 }
+// Lectures used to be split into 1.5-hour halves by default. Join those into one straight session once:
+// in place when the joined time breaks no rule, otherwise the lecture goes back to Needs times for Generate.
+function joinOldSplits(s) {
+  if (s.joinedLectures) return; let changed = 0;
+  for (const o of s.offerings) {
+    if (o.lecSplit) continue; const lecs = (o.meetings || []).filter(m => m.kind === 'lec'); if (lecs.length < 2) continue;
+    const lecMins = (+(L.bySubject(s)[o.code] || {}).lec || 0) * 60; if (!lecMins) continue;
+    const first = lecs.slice().sort((x, y) => x.day - y.day || x.start - y.start)[0];
+    const rest = (o.meetings || []).filter(m => m.kind !== 'lec');
+    const joined = { ...first, end: first.start + lecMins };
+    o.meetings = rest;
+    if (!L.checkMeeting(s, o, joined).some(x => x.level === 'error')) o.meetings = [joined].concat(rest);
+    changed++;
+  }
+  s.joinedLectures = true; if (changed) persist();
+}
 // Portrait cropper: every portrait comes out 3:4 at 600 × 800, with a face guide so heads line up across the gallery.
 function cropPortrait(src, fid) {
   const W = 360, H = 480, OUT_W = 600, OUT_H = 800;
@@ -665,8 +741,8 @@ function printWeek(meets, show) {
       if (!m) { tr += '<td></td>'; continue; }
       const span = Math.max(1, Math.ceil((Math.min(m.end, end) - t) / step));
       for (let k = 1; k < span; k++) taken[d + ':' + (t + k * step)] = 1;
-      const who = m.cons ? '' : [show !== 'faculty' && (m.room || (m.o.kind === 'svc' ? m.o.college : '')), show !== 'room' && facOf(m.o.facultyId) && facOf(m.o.facultyId).last].filter(Boolean).join(' · ');
-      tr += m.cons ? `<td rowspan="${span}" class="pc cons">${esc(L.blockKind(m))}</td>` : `<td rowspan="${span}" class="pc"><b>${esc(m.o.code)}${m.kind === 'lab' ? ' (lab)' : ''}</b><br>${esc(m.o.label)}${who ? '<br>' + esc(who) : ''}</td>`;
+      const who = m.cons ? '' : m.o.kind === 'in' ? m.o.provider + (m.o.theirFaculty ? ' · ' + m.o.theirFaculty : '') : [show !== 'faculty' && (m.room || (m.o.kind === 'svc' ? m.o.college : '')), show !== 'room' && facOf(m.o.facultyId) && facOf(m.o.facultyId).last].filter(Boolean).join(' · ');
+      tr += m.cons ? `<td rowspan="${span}" class="pc cons">${esc(L.blockKind(m))}</td>` : `<td rowspan="${span}" class="pc${m.o.kind === 'in' ? ' pin' : ''}"><b>${esc(m.o.code)}${m.kind === 'lab' ? ' (lab)' : ''}</b><br>${m.o.kind === 'in' ? '' : esc(m.o.label)}${who ? (m.o.kind === 'in' ? '' : '<br>') + esc(who) : ''}</td>`;
     }
     rows += tr + '</tr>';
   }
@@ -703,6 +779,7 @@ function programSheet(f, copy) {
 function programCopies(f) { return (ui.copy === 'filing' ? ['filing'] : ui.copy === 'faculty' ? ['faculty'] : ['filing', 'faculty']).map(c => programSheet(f, c)).join(''); }
 const copySwitch = () => `<div class="seg" role="group" aria-label="Which copy"><button data-act="copy" data-v="both" aria-pressed="${(ui.copy || 'both') === 'both'}">Both copies</button><button data-act="copy" data-v="filing" aria-pressed="${ui.copy === 'filing'}">Filing copy</button><button data-act="copy" data-v="faculty" aria-pressed="${ui.copy === 'faculty'}">Faculty's copy</button></div>`;
 function viewPrint(id) {
+  if (id && id.startsWith('offer/')) return offerSheet(decodeURIComponent(id.slice(6)));
   const note = '<p class="small muted" style="margin:6px 0 0">Filing copy: no conforme. Faculty\'s copy: with the conforme line for the faculty member to sign.</p>';
   if (id === 'all') {
     const fs = active().filter(f => termOfferings().some(o => o.facultyId === f.id)).sort((a, b) => a.last.localeCompare(b.last));
@@ -764,10 +841,11 @@ function readiness() {
     ['Staffed', staffed.length, offs.length, '#loading', 'classes have faculty'],
     ['Timed', timed.length, staffed.length, '#schedule', 'staffed classes have times'],
     ['No clashes', clashes, 0, '#schedule', clashes === 1 ? 'rule problem left' : 'rule problems left'],
+    ['Incoming', termIncoming().filter(o => o.status === 'Confirmed').length, termIncoming().length, '#servicing/incoming', 'incoming classes confirmed by other units'],
     ['Printed', printed.length, loaded.length, '#faculty', 'current programs printed'],
     ['Signed', signed.length, loaded.length, '#faculty', 'programs signed'],
   ];
-  const done = ([, n, of], i) => i === 0 ? n > 0 : i === 3 ? staffed.length > 0 && n === 0 : of > 0 && n === of;
+  const done = ([, n, of], i) => i === 0 ? n > 0 : i === 3 ? staffed.length > 0 && n === 0 : of === 0 ? i === 4 : n === of;
   const firstOpen = steps.findIndex((st, i) => !done(st, i));
   return `<nav class="ready" aria-label="Term readiness"><span class="small muted">${esc(T)}</span>${steps.map((st, i) => { const [name, n, of, href, what] = st; const ok = done(st, i);
     return `<a href="${href}" class="rstep ${ok ? 'done' : i === firstOpen ? 'now' : ''}" title="${esc(i === 3 ? n + ' ' + what : of == null ? n + ' ' + what : n + ' of ' + of + ' ' + what)}"><i aria-hidden="true"></i>${name}<span class="tab">${i === 3 ? (staffed.length ? n : '—') : of == null ? n : n + '/' + of}</span></a>`; }).join('')}</nav>`;
@@ -984,10 +1062,12 @@ document.addEventListener('click', async e => {
   }
   if (a === 'unassign') update(s => { const o = s.offerings.find(x => x.id === id); o.facultyId = null; if (o.setting !== 'Fixed') o.meetings = []; }, 'Remove class');
   if (a === 'lens') { ui.lens = b.dataset.v; ui.ent = null; render(); }
-  if (a === 'generate') { let res, missed; update(s => { res = L.generate(s, s.term); missed = [...new Set(L.placeBlocks(s, s.term).map(x => x.f))]; }, 'Generate schedule');
-    toast(`Placed ${res.placed} ${res.placed === 1 ? 'class' : 'classes'}` + (res.failed.length ? `. ${res.failed.length} need placing by hand: ${res.failed.map(o => o.code + ' ' + o.label).join(', ')}` : '') + (missed.length ? `. No room for consultation, research or extension time: ${missed.map(f => f.last).join(', ')}` : '. Consultation, research and extension time set.')); }
-  if (a === 'clearsched' && confirm('Clear the days and times of every class and the consultation hours this term? Fixed servicing times are kept. You can undo this.')) update(s => { s.offerings.forEach(o => { if (o.term === s.term && o.setting !== 'Fixed') o.meetings = []; }); s.consult = s.consult.filter(c => c.term !== s.term); }, 'Clear times');
-  if (a === 'editmeet') meetingDialog(id);
+  if (a === 'generate') { let res, missed, inc; update(s => { res = L.generate(s, s.term); missed = [...new Set(L.placeBlocks(s, s.term).map(x => x.f))]; inc = L.holdIncoming(s, s.term); }, 'Generate schedule');
+    toast(`Placed ${res.placed} ${res.placed === 1 ? 'class' : 'classes'}` + (res.split.length ? `. Split the lecture of ${res.split.map(o => o.code + ' ' + o.label).join(', ')} so it fits` : '') + (res.failed.length ? `. ${res.failed.length} need placing by hand: ${res.failed.map(o => o.code + ' ' + o.label).join(', ')}` : '') + (missed.length ? `. No room for consultation, research or extension time: ${missed.map(f => f.last).join(', ')}` : '. Consultation, research and extension time set') + (inc.held.length ? `. Held ${inc.held.length} slots to offer other units` : '') + (inc.failed.length ? `. No slot for ${inc.failed.length} incoming classes` : '')); }
+  if (a === 'clearsched' && confirm('Clear the days and times of every class, the consultation, research and extension blocks, and offered slots for incoming classes this term? Fixed servicing times and confirmed incoming times are kept. You can undo this.')) update(s => { s.offerings.forEach(o => { if (o.term !== s.term) return; if (o.kind === 'in') { if (o.status !== 'Confirmed') { o.meetings = []; o.status = 'Waiting'; } return; } if (o.setting !== 'Fixed') { o.meetings = []; delete o.lecSplit; } }); s.consult = s.consult.filter(c => c.term !== s.term); }, 'Clear times');
+  if (a === 'editmeet') { const ob = S().offerings.find(x => x.id === id); if (ob && ob.kind === 'in') incomingDialog(id); else meetingDialog(id); }
+  if (a === 'inedit') incomingDialog(id);
+  if (a === 'confirmall') update(s => s.offerings.forEach(o => { if (o.term === s.term && o.kind === 'in' && o.provider === b.dataset.v && o.status === 'Offered') o.status = 'Confirmed'; }), 'Confirm offered times');
   if (a === 'addrow') { const c = b.dataset.coll; update(s => { s[c].push(TABLES[c].add()); if (c === 'sections' || c === 'servicing') syncOfferings(s); }, 'Add row');
     render(); const i = S()[c].length - 1; const el = app.querySelector(`[data-coll="${c}"][data-i="${i}"]`); if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); } }
   if (a === 'delrow') { const c = b.dataset.coll, i = +b.dataset.i; const row = S()[c][i]; const used = c === 'sections' ? termOfferings().filter(o => o.sectionId === row.id && o.facultyId).length : c === 'servicing' ? termOfferings().filter(o => o.requestId === row.id && o.facultyId).length : 0;
@@ -1042,7 +1122,7 @@ document.addEventListener('change', async e => {
   if (t.dataset.coll === 'servicing' && t.dataset.k === 'names') { const n = L.expandSections(t.value).length; const r = S().servicing[+t.dataset.i]; if (n > (+r.count || 0)) r.count = n; }
   if (t.dataset.coll === 'servicing' && t.dataset.k === 'code') { t.value = t.value.trim().toUpperCase(); if (t.value && !subj(t.value)) newSubjectDialog(t.value, S().servicing[+t.dataset.i]); }
   if (t.dataset.coll === 'subjects' && ['title', 'lec', 'lab', 'units'].includes(t.dataset.k)) { const sj = S().subjects[+t.dataset.i]; if (sj && sj.needsDetails) { delete sj.needsDetails; sj.notes = String(sj.notes || '').replace(/^Needs details[^.]*\.\s*/, ''); } }
-  if (t.dataset.coll) { const c = t.dataset.coll, i = +t.dataset.i, k = t.dataset.k; update(s => { s[c][i][k] = t.type === 'number' ? (t.value === '' ? '' : +t.value) : t.value; if (c === 'sections' || c === 'servicing' || c === 'curriculum' || c === 'subjects') syncOfferings(s); }, 'Edit ' + c); }
+  if (t.dataset.coll) { const c = t.dataset.coll, i = +t.dataset.i, k = t.dataset.k; update(s => { s[c][i][k] = t.type === 'number' ? (t.value === '' ? '' : +t.value) : t.value; if (c === 'sections' || c === 'servicing' || c === 'curriculum' || c === 'subjects' || c === 'providers') syncOfferings(s); }, 'Edit ' + c); }
   else if (t.dataset.setting) update(s => { s.settings[t.dataset.setting] = t.value; }, 'Edit rule');
   else if (t.dataset.fac) update(s => { s.faculty.find(f => f.id === t.dataset.fac)[t.dataset.k] = t.value; }, 'Edit faculty');
   else if (t.dataset.qual) update(s => { const f = s.faculty.find(x => x.id === t.dataset.qual); f.quals = t.checked ? [...new Set(f.quals.concat(t.value))] : f.quals.filter(q => q !== t.value); }, 'Edit qualified subjects');
@@ -1125,6 +1205,7 @@ window.addEventListener('hashchange', () => { render(); app.focus({ preventScrol
 
 await load();
 Store.upgrade(Store.state);
+joinOldSplits(Store.state);
 Promise.all(Object.keys(Store.state.logos).filter(k => !k.startsWith('__') && !Store.state.logoMeta[k]).map(async k => { Store.state.logoMeta[k] = { dark: await isDarkLogo(Store.state.logos[k]) }; })).then(n => { if (n.length) persist(); }); // also fills in fields a backup from an older version lacks
 syncOfferings(Store.state); persist(); // first sync is not an undoable step
 ensureBlocks();

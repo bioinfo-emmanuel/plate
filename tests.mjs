@@ -1,7 +1,7 @@
 // Self-check for the scheduling rules: node tests.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { toMin, parseDays, parseBlocks, sessionPlan, checkMeeting, generate, limits, status, loadOf, slotMap, placeConsultation, eligibility, suggestLoad, examTimetable, programHash } from './logic.js';
+import { incomingSubjects, holdIncoming, providerOf, toMin, parseDays, parseBlocks, sessionPlan, checkMeeting, generate, limits, status, loadOf, slotMap, placeConsultation, eligibility, suggestLoad, examTimetable, programHash } from './logic.js';
 
 assert.equal(toMin('7:00 AM'), 420); assert.equal(toMin('12:00 PM'), 720); assert.equal(toMin('4:00 PM'), 960); assert.equal(toMin('1:30'), 810);
 assert.deepEqual(parseDays('Mon to Thu'), [0, 1, 2, 3]); assert.deepEqual(parseDays('Tue and Thu'), [1, 3]); assert.deepEqual(parseDays('Mon, Wed'), [0, 2]);
@@ -37,6 +37,28 @@ assert.equal(loadOf(S, lz.id, T), 18);
 // designated faculty (Lozano, Program Chair) are never placed in the science or chemistry lab
 for (const o of [a, b]) for (const m of o.meetings) assert.ok(!['CAS-SCI LAB', 'CAS-CHEMLAB'].includes(m.room), o.code + ' put in ' + m.room);
 assert.ok(checkMeeting(S, a, { kind: 'lab', day: 4, start: 420, end: 600, room: 'CAS-SCI LAB' }, 99).some(x => /far from the office/.test(x.text) && x.level === 'warn'));
+// a straight 3-hour lecture that fits nowhere is split, only then
+const tight = { id: 'tight', last: 'Tight', first: 'T', status: 'Permanent', quals: [], unavailable: 'Mon 8:30 AM to 6:00 PM; Wed 8:30 AM to 6:00 PM; Tue, Thu, Fri, Sat 7:00 AM to 6:00 PM', active: 'Yes' };
+S.faculty.push(tight);
+const sts = { id: 'o9', term: T, code: 'STS103', kind: 'own', sectionId: 's9', label: 'BIO 9A', students: 30, facultyId: 'tight', meetings: [] };
+S.offerings.push(sts);
+const r2 = generate(S, T);
+assert.ok(r2.split.includes(sts) && sts.lecSplit && sts.meetings.length === 2 && sts.meetings.every(m => m.end - m.start === 90), 'split only to fit');
+S.offerings.splice(S.offerings.indexOf(sts), 1); S.faculty.pop();
+// incoming classes: our sections' subjects that other units teach get held slots that fit the section's week
+S.providers = [{ prefixes: 'NSTP', unit: 'NSTP Office', hours: 3, days: 'Saturday' }, { prefixes: 'PE', unit: 'COE', hours: 2, days: 'Weekdays' }, { prefixes: 'ETHICS', unit: 'CSSP', hours: 3, days: 'Weekdays' }, { prefixes: 'DALFIL', unit: 'CAS Language', hours: 3, days: 'Weekdays' }];
+const inc2 = incomingSubjects(S, S.sections[0], 'BIO 2A' && '2nd');
+assert.deepEqual(inc2.sort(), ['DALFIL123', 'ETHICS323', 'PE4']);
+const ins = inc2.map((code, k) => ({ id: 'in' + k, term: T, kind: 'in', sectionId: 's1', code, label: 'BIO 2A', facultyId: null, meetings: [], status: 'Waiting', hours: providerOf(S, code).hours, provider: providerOf(S, code).unit }));
+S.offerings.push(...ins);
+const yr1 = { id: 's2', term: T, program: 'BS Biology', year: '1', name: 'BIO 1A', students: 40 }; S.sections.push(yr1);
+const nstp = { id: 'inN', term: T, kind: 'in', sectionId: 's2', code: 'NSTP2', label: 'BIO 1A', facultyId: null, meetings: [], status: 'Waiting', hours: 3, provider: 'NSTP Office' }; S.offerings.push(nstp);
+const hi = holdIncoming(S, T);
+assert.equal(hi.failed.length, 0);
+assert.equal(nstp.meetings[0].day, 5, 'NSTP on Saturday');
+assert.equal(ins.find(o => o.code === 'PE4').meetings[0].end - ins.find(o => o.code === 'PE4').meetings[0].start, 120);
+for (const o of ins) { const m = o.meetings[0]; assert.equal(o.status, 'Offered'); assert.ok(!(m.start < 780 && m.end > 720)); for (const x of [a, b].concat(ins)) for (const y of x.meetings) if (y !== m) assert.ok(!(y.day === m.day && y.start < m.end && m.start < y.end), o.code + ' overlaps ' + x.code); }
+S.offerings = S.offerings.filter(o => o.kind !== 'in'); S.sections.pop();
 // slot map: the times a's own lecture already uses are blocked for b (same section)
 const map = slotMap(S, b, 90, 'lec');
 const m0 = a.meetings[0];

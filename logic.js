@@ -95,6 +95,15 @@ export function loadOf(state, fid, term) {
 export const bySubject = state => Object.fromEntries(state.subjects.map(s => [s.code, s]));
 
 // Sessions a class needs each week, in hours, e.g. lecture 3 -> 1.5 + 1.5, lab 6 -> 3 + 3.
+// Sessions still without a time. Lecture and lab count as covered once their placed time adds up to the subject's
+// hours, however they are cut, so classes timed before a change of default are never doubled.
+export function sessionsMissing(subject, o) {
+  if (!subject) return [];
+  const have = k => (o.meetings || []).filter(m => m.kind === k).reduce((a, m) => a + m.end - m.start, 0);
+  const plan = sessionPlan(subject, o); const out = [];
+  for (const k of ['lec', 'lab']) { let covered = have(k); for (const p of plan.filter(x => x.kind === k)) { if (covered >= p.mins) covered -= p.mins; else { out.push(p); covered = 0; } } }
+  return out;
+}
 // Lectures run straight by default (3 hrs in one sitting); a class marked split meets in 1.5-hour halves.
 export function sessionPlan(subject, o) {
   const out = []; const lec = +subject.lec || 0, lab = +subject.lab || 0;
@@ -114,7 +123,7 @@ export function allMeetings(state, term) {
   return out;
 }
 const overlap = (a, b) => a.day === b.day && a.start < b.end && b.start < a.end;
-export const sectionKey = o => o.kind === 'own' ? 'own:' + o.sectionId : 'svc:' + o.college + ':' + o.label;
+export const sectionKey = o => o.kind === 'own' || o.kind === 'in' ? 'own:' + o.sectionId : 'svc:' + o.college + ':' + o.label;
 
 function walkMinutes(state, a, b) {
   if (!a || !b || a === b) return 0;
@@ -187,11 +196,11 @@ export function offeringIssues(state, o) {
 // shortcut: greedy, no backtracking; a class it cannot fit is reported for manual placement.
 export function generate(state, term) {
   const R = rules(state.settings); const subj = bySubject(state);
-  const left = o => { const used = (o.meetings || []).slice(); return sessionPlan(subj[o.code], o).filter(p => { const i = used.findIndex(m => m.kind === p.kind && m.end - m.start === p.mins); if (i >= 0) { used.splice(i, 1); return false; } return true; }); };
-  const todo = state.offerings.filter(o => o.term === term && o.facultyId && subj[o.code] && (o.setting === 'Fixed' ? !(o.meetings || []).length : left(o).length));
+  const left = o => sessionsMissing(subj[o.code], o);
+  const todo = state.offerings.filter(o => o.term === term && o.kind !== 'in' && o.facultyId && subj[o.code] && (o.setting === 'Fixed' ? !(o.meetings || []).length : left(o).length));
   const rank = o => (o.setting === 'Fixed' ? 0 : o.setting === 'Within' ? 1 : 2) * 100 - hoursOfSubject(subj[o.code]);
   todo.sort((a, b) => rank(a) - rank(b));
-  const failed = [];
+  const failed = [], splitNow = [];
   for (const o of todo) {
     const s = subj[o.code];
     if (o.kind === 'svc' && o.setting === 'Fixed') {
@@ -199,16 +208,14 @@ export function generate(state, term) {
       o.meetings = days.map(d => ({ kind: 'lec', day: d, start: st, end: en, room: '' }));
       continue;
     }
-    const plan = left(o); const before = (o.meetings || []).slice(); o.meetings = before.slice();
-    let ok = true;
-    for (const sess of plan) {
-      const best = bestSlot(state, o, sess, R);
-      if (!best) { ok = false; break; }
-      o.meetings.push(best);
-    }
+    const before = (o.meetings || []).slice();
+    const attempt = () => { o.meetings = before.slice(); for (const sess of left(o)) { const best = bestSlot(state, o, sess, R); if (!best) return false; o.meetings.push(best); } return true; };
+    let ok = attempt();
+    // a straight lecture that fits nowhere is split into halves, only when that makes it fit
+    if (!ok && !o.lecSplit && (+s.lec || 0) >= 2 && !before.some(m => m.kind === 'lec')) { o.lecSplit = true; ok = attempt(); if (ok) splitNow.push(o); else o.lecSplit = false; }
     if (!ok) { o.meetings = before; failed.push(o); }
   }
-  return { placed: todo.length - failed.length, failed };
+  return { placed: todo.length - failed.length, failed, split: splitNow };
 }
 function bestSlot(state, o, sess, R) {
   const f = state.faculty.find(x => x.id === o.facultyId); const lim = limits(state, f);
@@ -461,4 +468,38 @@ export function distribute(state, term, sections, candidates, clash) {
   const order = pool.filter(p => p.n).sort((a, b) => b.n - a.n || a.f.last.localeCompare(b.f.last));
   let k = 0; for (const p of order) { p.ids = sections.slice(k, k + p.n).map(o => o.id); k += p.n; }
   return pool.map(p => ({ f: p.f, ids: p.ids, before: p.before, after: p.load, lim: p.lim }));
+}
+
+// ---------- Incoming classes: subjects our sections take from other units ----------
+// The provider for a subject code, from Term → Providers (code prefixes, first match wins).
+export function providerOf(state, code) {
+  const c = String(code).toUpperCase();
+  return (state.providers || []).find(p => String(p.prefixes || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean).some(x => c.startsWith(x))) || null;
+}
+// Curriculum subjects of a section that other units teach (everything not in our Subjects).
+export function incomingSubjects(state, section, sem) {
+  const subj = bySubject(state);
+  return state.curriculum.filter(c => c.program === section.program && String(c.level) === String(section.year) && c.sem === sem && !subj[c.code]).map(c => c.code);
+}
+// Hold a slot for every incoming class still waiting: a balanced week for the section, nothing in the lunch period,
+// Saturday when the provider teaches on Saturdays, ending by the students' end of day. The holds are what we offer.
+export function holdIncoming(state, term) {
+  const R = rules(state.settings); const endDay = toMin(state.settings['Latest end for students'] || '5:00 PM') || 1020;
+  const todo = state.offerings.filter(o => o.term === term && o.kind === 'in' && o.status !== 'Confirmed' && !(o.meetings || []).length);
+  const held = [], failed = [];
+  const sectionMins = (o, day) => allMeetings(state, term).filter(m => sectionKey(m.o) === sectionKey(o) && m.day === day).reduce((a, m) => a + m.end - m.start, 0);
+  for (const o of todo) {
+    const p = providerOf(state, o.code) || {}; const mins = Math.round((+o.hours || +p.hours || 3) * 60);
+    const days = /sat/i.test(p.days || '') ? [5] : [0, 1, 2, 3, 4];
+    let best = null, bestScore = Infinity;
+    for (const day of days) for (let start = R.first; start + mins <= endDay; start += R.step) {
+      const m = { kind: 'lec', day, start, end: start + mins, room: '' };
+      if (R.keepFree && start < R.keepFree.end && R.keepFree.start < m.end) continue;
+      if (checkMeeting(state, o, m).some(x => x.level === 'error')) continue;
+      const score = sectionMins(o, day) / 30 + (start - R.first) / 120;
+      if (score < bestScore) { bestScore = score; best = m; }
+    }
+    if (best) { o.meetings = [best]; o.status = 'Offered'; held.push(o); } else failed.push(o);
+  }
+  return { held, failed };
 }

@@ -60,6 +60,15 @@ export function upgrade(s) {
   if (s.settings && !('Rooms avoided by faculty with deloading' in s.settings)) s.settings['Rooms avoided by faculty with deloading'] = 'CAS-SCI LAB, CAS-CHEMLAB';
   if (s.settings && !('Lunch period kept free by Generate' in s.settings)) s.settings['Lunch period kept free by Generate'] = '12:00 PM to 1:00 PM';
   if (!('syncUrl' in s)) s.syncUrl = '';
+  if (!Array.isArray(s.providers)) s.providers = [
+    { prefixes: 'NSTP', unit: 'NSTP Office', hours: 3, days: 'Saturday', contact: '' },
+    { prefixes: 'PE', unit: 'COE (Physical Education)', hours: 2, days: 'Weekdays', contact: '' },
+    { prefixes: 'ETHICS, CONWORLD, RPH, GENSOC, USELF, ARTAPP, RIZAL, ICC', unit: 'CSSP', hours: 3, days: 'Weekdays', contact: '' },
+    { prefixes: 'MMW, BASCAL, MATH', unit: 'CAS Mathematics Department', hours: 3, days: 'Weekdays', contact: '' },
+    { prefixes: 'PURCOM, KONKOM, DALFIL, FIL, ENG', unit: 'CAS Language Department', hours: 3, days: 'Weekdays', contact: '' },
+    { prefixes: 'INFOTECH, IT', unit: 'CCS', hours: 3, days: 'Weekdays', contact: '' }];
+  if (s.settings && !('Latest end for students' in s.settings)) s.settings['Latest end for students'] = '5:00 PM';
+
   if (!s.logos || typeof s.logos !== 'object') s.logos = {};
   if (!s.logoMeta || typeof s.logoMeta !== 'object') s.logoMeta = {};
   const OLD_HEADER = 'Republic of the Philippines\nPAMPANGA STATE UNIVERSITY\n(former Don Honorio Ventura State University)\nCollege of Arts and Sciences';

@@ -303,3 +303,9 @@ dialog.side { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(6
 dialog .av { width: 28px; height: 28px; font-size: 11px; vertical-align: middle; margin-right: 6px; }
 .blk.consult.k-research { background: rgba(245,179,205,0.08); color: #f5b3cd; border-color: rgba(245,179,205,0.4); }
 .blk.consult.k-extension { background: rgba(212,226,127,0.08); color: #d4e27f; border-color: rgba(212,226,127,0.4); }
+.blk.inc { background: repeating-linear-gradient(135deg, rgba(142,197,255,0.16) 0 6px, rgba(142,197,255,0.08) 6px 12px); color: #cfe3ff; border: 1px solid rgba(142,197,255,0.45); }
+.blk.inc.st-confirmed { border-style: solid; background: rgba(142,197,255,0.22); cursor: pointer; }
+.blk.inc.st-offered, .blk.inc.st-waiting { border-style: dashed; }
+.chip.st-confirmed { color: var(--ok); border-color: rgba(166,232,198,0.4); } .chip.st-offered { color: var(--warn); border-color: rgba(233,195,122,0.4); } .chip.st-waiting { color: var(--tx3); }
+.chip.warn { color: var(--warn); border-color: rgba(233,195,122,0.4); }
+.print .pweek .pc.pin { background: #fff; border-style: dashed; }
