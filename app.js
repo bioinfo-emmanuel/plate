@@ -417,7 +417,10 @@ const FQ = { last: 'Last name', first: 'First name', mi: 'Middle initial', post:
   status: 'Employment status', rank: 'Academic rank', hired: 'Date hired', spec: 'Fields of specialization',
   quals: 'Subjects you are qualified to teach', c1: 'First choice of subject', c2: 'Second choice of subject', c3: 'Third choice of subject',
   unav: 'Times you cannot teach', heat: 'Avoid rooms that are hot in the afternoon', ground: 'Prefer ground-floor rooms',
-  aff: 'Professional affiliations', ach: 'Research, extension, trainings and awards' };
+  aff: 'Professional affiliations', ach: 'Research, extension, trainings and awards',
+  town: 'Municipality or city', province: 'Province', sex: 'Sex assigned at birth', mobile: 'Mobile number',
+  lic: 'Licenses and certifications', mem: 'Memberships in professional organizations and societies' };
+// Older forms also asked qualified subjects, availability and a professional record; the import still reads those columns if present.
 const FQ_DEG = ['Highest degree', 'Second degree', 'Third degree'];
 const FQ_DF = { degree: 'degree title', major: 'major or specialization', school: 'school', year: 'year finished', thesis: 'thesis or dissertation title' };
 const FQ_COLS = ['Morning (7:00 AM to 12:00 NN)', 'Afternoon (1:00 to 6:00 PM)'];
@@ -443,7 +446,12 @@ function createPlateFacultyForm() {
 
   form.addSectionHeaderItem().setTitle('Basic details');
   text(Q.last, true); text(Q.first, true); text(Q.mi); text(Q.post, false, 'Leave blank if none.');
+  form.addMultipleChoiceItem().setTitle(Q.sex).setChoiceValues(['Female', 'Male']).setRequired(true);
   text(Q.emp, true); text(Q.email, false, 'Your university email address.');
+  form.addTextItem().setTitle(Q.mobile).setRequired(true).setHelpText('For example 09171234567')
+    .setValidation(FormApp.createTextValidation().requireTextMatchesPattern('(0|[+]63)9[0-9]{9}').setHelpText('Enter an 11-digit mobile number, for example 09171234567').build());
+  form.addSectionHeaderItem().setTitle('Home address').setHelpText('Municipality or city and province only.');
+  text(Q.town, true); text(Q.province, true);
   form.addMultipleChoiceItem().setTitle(Q.status).setChoiceValues(['Permanent', 'Temporary', 'COS', 'Part-time']).setRequired(true);
   form.addListItem().setTitle(Q.rank).setChoiceValues(RANKS).setRequired(true);
   form.addDateItem().setTitle(Q.hired).setHelpText('Your first day of service at the university.');
@@ -459,19 +467,12 @@ function createPlateFacultyForm() {
     para(d + ': ' + DF.thesis, 'Optional');
   });
 
-  page('Teaching');
-  form.addCheckboxItem().setTitle(Q.quals).setChoiceValues(SUBJECTS).setHelpText('Tick every subject you can handle.');
+  page('Licenses and memberships', 'Leave blank if none.');
+  para(Q.lic, 'One per line, in this form: License or certification | Year obtained. Example: Licensed Professional Teacher (LPT) | 2018');
+  para(Q.mem, 'One per line, in this form: Organization or society | Role or membership | Year joined. Example: Philippine Society for Microbiology | Member | 2021');
+
+  page('Teaching preferences', 'Your choices help the Program Chairperson plan the load. They are considered but cannot be guaranteed, since every section and schedule must still be covered.');
   [Q.c1, Q.c2, Q.c3].forEach(t => form.addListItem().setTitle(t).setChoiceValues(['No preference'].concat(SUBJECTS)).setHelpText(${JSON.stringify('For ' + term() + '.')}));
-
-  page('Availability');
-  form.addCheckboxGridItem().setTitle(Q.unav).setRows(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']).setColumns(COLS)
-    .setHelpText('Tick only times you cannot teach at all, such as a standing commitment approved by the college. Leave blank if you are available all week.');
-  form.addMultipleChoiceItem().setTitle(Q.heat).setChoiceValues(['Yes', 'No']);
-  form.addMultipleChoiceItem().setTitle(Q.ground).setChoiceValues(['Yes', 'No']);
-
-  page('Professional record');
-  para(Q.aff, 'One per line, in this form: Organization | Role or membership | Year joined. Example: Biology Teachers Association of the Philippines | Member | 2021');
-  para(Q.ach, 'One per line, in this form: Type | Title | Date | Details. Type is one of Research, Presentation, Extension, Training, Award, License or Other. Example: Training | Writing Course Syllabi | 2025-08-14 | Certificate of completion');
 
   const sheet = SpreadsheetApp.create('Faculty information responses (PLATE)');
   form.setDestination(FormApp.DestinationType.SPREADSHEET, sheet.getId());
@@ -511,7 +512,7 @@ function facultyChanges(rows) {
     const fid = f ? f.id : 'new-' + uid().slice(0, 6);
     const items = [];
     // details
-    const det = { last, first, mi: g('mi'), post: g('post'), emp, email: g('email'), status: g('status'), rank: g('rank') === 'Not applicable' ? '' : g('rank'), hired: isoDate(g('hired')), spec: g('spec'), heat: g('heat'), ground: g('ground') };
+    const det = { last, first, mi: g('mi'), post: g('post'), emp, email: g('email'), sex: g('sex'), mobile: g('mobile'), town: g('town'), province: g('province'), status: g('status'), rank: g('rank') === 'Not applicable' ? '' : g('rank'), hired: isoDate(g('hired')), spec: g('spec'), heat: g('heat'), ground: g('ground') };
     const un = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => { const v = val(r, FQ.unav + ' [' + d + ']'); const am = v.includes(FQ_COLS[0]), pm = v.includes(FQ_COLS[1]); return am && pm ? d : am ? d + ' before 12:00 PM' : pm ? d + ' after 12:00 PM' : ''; }).filter(Boolean).join('; ');
     if (head.some(h => h.startsWith(FQ.unav + ' ['))) det.unavailable = un;
     const labels = Object.fromEntries(FAC_FIELDS.map(([k, l]) => [k, l]));
@@ -537,8 +538,11 @@ function facultyChanges(rows) {
       else { const diff = Object.keys(e).filter(k => e[k] && e[k] !== String(ex[k] || '')); if (diff.length) items.push({ text: `Updates ${ex.degree}: ${diff.map(k => FQ_DF[k] + ' ' + e[k]).join('; ')}`, apply: st => { const y = st.education.find(x => x.id === ex.id); diff.forEach(k => { y[k] = e[k]; }); } }); } });
     // affiliations and achievements, one per line
     const lines = t => val(r, t).split(/\r?\n/).map(x => x.trim()).filter(Boolean).map(x => x.split('|').map(y => y.trim()));
-    lines(FQ.aff).forEach(([org, role = '', since = '']) => { if (!org || s.affiliations.some(x => f && x.facultyId === f.id && normName(x.org) === normName(org))) return;
+    const orgSeen = new Set();
+    lines(FQ.mem).concat(lines(FQ.aff)).forEach(([org, role = '', since = '']) => { if (!org || orgSeen.has(normName(org)) || s.affiliations.some(x => f && x.facultyId === f.id && normName(x.org) === normName(org))) return; orgSeen.add(normName(org));
       items.push({ text: `Adds affiliation: ${[org, role, since].filter(Boolean).join(', ')}`, apply: st => { st.affiliations.push({ id: uid(), facultyId: fid, org, role, since }); } }); });
+    lines(FQ.lic).forEach(([title, year = '']) => { if (!title || s.achievements.some(x => f && x.facultyId === f.id && normName(x.title) === normName(title))) return;
+      items.push({ text: `Adds license or certification: ${title}${year ? ', ' + year : ''}`, apply: st => { st.achievements.push({ id: uid(), facultyId: fid, kind: 'License', title, date: year, detail: '' }); } }); });
     const KINDS = REC.achievements.fields[0][2];
     lines(FQ.ach).forEach(parts => { let [kind, title, date = '', detail = ''] = parts; if (parts.length === 1) { title = kind; kind = 'Other'; } if (!title) return;
       kind = KINDS.find(k => k.toLowerCase() === String(kind).toLowerCase()) || 'Other';
@@ -576,7 +580,7 @@ function importReview(people) {
     let n = 0; const added = [];
     update(st => { st._f = {}; st.faculty.forEach(f => { st._f[f.id] = f; });
       for (const [pi, ii] of ticked) { const p = withChanges[pi];
-        if (p.isNew && !st._f[p.fid]) { const nf = { id: p.fid, emp: '', last: '', first: '', mi: '', post: '', status: '', rank: '', email: '', hired: '', spec: '', quals: [], latestEnd: '', heat: '', ground: '', unavailable: '', active: 'Yes', photo: '' }; st.faculty.push(nf); st._f[p.fid] = nf; added.push(p.name); }
+        if (p.isNew && !st._f[p.fid]) { const nf = { id: p.fid, emp: '', sex: '', mobile: '', town: '', province: '', last: '', first: '', mi: '', post: '', status: '', rank: '', email: '', hired: '', spec: '', quals: [], latestEnd: '', heat: '', ground: '', unavailable: '', active: 'Yes', photo: '' }; st.faculty.push(nf); st._f[p.fid] = nf; added.push(p.name); }
         p.items[ii].apply(st); n++; }
       delete st._f; }, 'Import faculty form');
     toast(`Saved ${n} ${n === 1 ? 'change' : 'changes'}${added.length ? `, including ${added.length} new faculty ${added.length === 1 ? 'member' : 'members'}` : ''}.`); };
@@ -607,16 +611,6 @@ function ring(n, of, key) {
   const r = 22, c = 2 * Math.PI * r, k = of ? n / of : 0;
   return `<svg class="ring" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="${r}" fill="none" stroke="var(--s3)" stroke-width="6"/><circle class="ringv${k >= 1 ? ' full' : ''}" data-ring="${esc(key)}" cx="28" cy="28" r="${r}" fill="none" stroke-width="6" stroke-linecap="round" transform="rotate(-90 28 28)" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - k)}"/></svg>`;
 }
-// Department load at a glance, above the faculty gallery.
-function deptStrip() {
-  const T = term(); const rows = active().map(f => { const h = L.loadOf(S(), f.id, T), lim = L.limits(S(), f); return { h, st: L.status(h, lim) }; });
-  const tot = rows.reduce((a, r) => a + r.h, 0); const cnt = k => rows.filter(r => r.st === k).length;
-  const parts = [['Under', 'var(--tx3)'], ['Full', 'var(--ok)'], ['Over', 'var(--amber)'], ['Over cap', 'var(--redb)']].map(([k, c]) => [k, c, cnt(k)]);
-  return `<section class="panel lead strip"><div class="stripfig"><span class="num heronum" data-cnt="dept-h">${tot}</span><span class="sub">contact hours this term across ${rows.length} faculty</span></div>
-    <div class="stripbar" role="img" aria-label="${parts.map(([k, , n]) => n + ' ' + k).join(', ')}">${parts.filter(x => x[2]).map(([k, c, n]) => `<i data-mk="seg-${k}" style="flex:${n};background:${c}"></i>`).join('')}</div>
-    <div class="row small" style="gap:16px">${parts.map(([k, c, n]) => `<span class="row" style="gap:6px"><span class="dot" style="background:${c}"></span>${k} <b data-cnt="dept-${k}">${n}</b></span>`).join('')}</div></section>`;
-}
-
 // ---------- Motion: quick, once, and only in answer to something that changed ----------
 const EASE = 'cubic-bezier(.2,.7,.2,1)';
 const motionOn = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -897,14 +891,13 @@ function offerSheet(unit) {
   return `<div class="pagehead"><div><h1>Offer sheet</h1><p>${esc(unit)} · ${esc(term())} · legal size</p></div><div class="row"><a class="btn quiet" href="#servicing/incoming">Back</a><button class="btn main" data-act="print">Print</button></div></div>${printBox(doc('Proposed Class Schedules', body), true)}`;
 }
 // ---------- Faculty ----------
-const FAC_FIELDS = [['last', 'Last name'], ['first', 'First name'], ['mi', 'Middle initial'], ['post', 'Postnominals'], ['emp', 'Employee no.'], ['status', 'Status', ['', 'Permanent', 'Temporary', 'COS', 'Part-time']], ['rank', 'Academic rank'], ['email', 'Work email'], ['hired', 'Date hired', 'date'], ['spec', 'Specializations'], ['latestEnd', 'Latest end time (blank uses the rule)'], ['heat', 'Avoid hot rooms', ['', 'Yes', 'No']], ['ground', 'Prefers ground floor', ['', 'Yes', 'No']], ['unavailable', 'Unavailable times (e.g. Tue after 3:00 PM; Fri 1:00 to 4:00 PM)'], ['active', 'Active', ['Yes', 'No']]];
+const FAC_FIELDS = [['last', 'Last name'], ['first', 'First name'], ['mi', 'Middle initial'], ['post', 'Postnominals'], ['emp', 'Employee no.'], ['sex', 'Sex assigned at birth', ['', 'Female', 'Male']], ['mobile', 'Mobile number'], ['town', 'Municipality or city'], ['province', 'Province'], ['status', 'Status', ['', 'Permanent', 'Temporary', 'COS', 'Part-time']], ['rank', 'Academic rank'], ['email', 'Work email'], ['hired', 'Date hired', 'date'], ['spec', 'Specializations'], ['latestEnd', 'Latest end time (blank uses the rule)'], ['heat', 'Avoid hot rooms', ['', 'Yes', 'No']], ['ground', 'Prefers ground floor', ['', 'Yes', 'No']], ['unavailable', 'Unavailable times (e.g. Tue after 3:00 PM; Fri 1:00 to 4:00 PM)'], ['active', 'Active', ['Yes', 'No']]];
 function viewFaculty(id) {
   if (id) return facultyProfile(id);
   const fl = ui.ffilter || '';
   const rows = S().faculty.filter(f => !fl || (f.status || 'Not set') === fl).slice().sort((a, b) => a.last.localeCompare(b.last));
   const statuses = [...new Set(S().faculty.map(f => f.status || 'Not set'))].sort();
   return `<div class="pagehead"><div><h1>Faculty</h1><p>${active().length} active faculty members · ${esc(term())}</p></div><div class="row"><button class="btn" data-act="facform">Faculty form</button><a class="btn" href="#print/all">Print all programs</a><button class="btn main" data-act="addfac">Add faculty member</button></div></div>
-    ${deptStrip()}
     <div class="row" style="gap:6px;margin-bottom:16px" role="group" aria-label="Filter by status"><button class="fchip" data-act="ffilter" data-v="" aria-pressed="${!fl}">All</button>${statuses.map(s => `<button class="fchip" data-act="ffilter" data-v="${esc(s)}" aria-pressed="${fl === s}">${esc(s)}</button>`).join('')}</div>
     <div class="gallery">${(() => rows.map(f => { const h = L.loadOf(S(), f.id, term()), lim = L.limits(S(), f); const d = S().designations.filter(x => x.facultyId === f.id); const field = [...fieldsOf(f)][0]; const [fg, bg] = PILL[field] || ['#d9cbb4', '#26221f'];
       const ev = ui.vaultKey && (ui.vaultData.records.find(r => r.facultyId === f.id && r.term === term()));
