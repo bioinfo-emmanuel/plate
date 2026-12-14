@@ -40,10 +40,18 @@ const termOfferings = () => S().offerings.filter(o => o.term === term() && o.kin
 const termIncoming = () => S().offerings.filter(o => o.term === term() && o.kind === 'in');
 const active = () => S().faculty.filter(f => !/^no/i.test(f.active || 'Yes'));
 function toast(msg) { document.querySelectorAll('.toast').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 2600); }
-function meter(h, lim) {
-  const st = L.status(h, lim); const max = Math.max(lim.cap, h, 1);
+// Load bar. Bars run to 21 hours for permanent and temporary faculty and to 36 for COS, so bars of the same kind
+// compare at a glance. The tick marks the standard load; the blue stretch after it is the deloading.
+const barScale = (f, lim) => Math.max(f && L.isCOS(f) ? 36 : 21, lim.std + (lim.deload || 0));
+// Numbered steps on pages that are worked through in order: the current step is amber, a finished one shows a tick.
+const STEP_TICK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
+const STEP_ARROW = '<span class="steparrow" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>';
+const stepN = (n, state) => `<span class="step ${state}" aria-label="Step ${n}${state === 'done' ? ', done' : state === 'now' ? ', current' : ''}">${state === 'done' ? STEP_TICK : n}</span>`;
+function meter(h, lim, f) {
+  const st = L.status(h, lim); const max = f ? barScale(f, lim) : Math.max(lim.cap, h, 1); const pct = x => Math.min(100, Math.max(0, x / max * 100));
   const cls = st === 'Over cap' ? 'cap' : st === 'Over' ? 'over' : st === 'Full' ? 'full' : '';
-  return `<div class="meter" role="img" aria-label="${h} of ${lim.std} hours, ${st}"><i class="${cls}" style="width:${Math.min(100, h / max * 100)}%"></i><b style="left:${lim.std / max * 100}%"></b></div>`;
+  const dl = lim.deload ? `<span class="dl" style="left:${pct(lim.std)}%;width:${pct(lim.std + lim.deload) - pct(lim.std)}%"></span>` : '';
+  return `<div class="meter${h > max ? ' past' : ''}" role="img" aria-label="${h} of ${lim.std} hours, ${st}${lim.deload ? ', ' + lim.deload + ' hours deloading' : ''}">${dl}<i class="${cls}" style="width:${pct(h)}%"></i><b style="left:${pct(lim.std)}%"></b></div>`;
 }
 // "MWF 7:00–8:30 AM" style summary for small spaces
 const shortTimes = o => (o.meetings || []).map(m => L.DAYS[m.day] + ' ' + L.fmt(m.start).replace(' ', '')).join(', ') || 'no times yet';
@@ -221,10 +229,10 @@ function viewLoading() {
     .sort((x, y) => tier(x) - tier(y) || (prefRank(f.id, x) ? 0 : 1) - (prefRank(f.id, y) ? 0 : 1) || x.localeCompare(y));
   const TIERS = ['Taught before', 'Qualified', 'Same field', 'Other subjects'];
   const discs = [...new Set(open.map(o => (subj(o.code) || {}).discipline || 'Other'))].sort();
-  const facList = rows.map(r => `<button class="fac" data-act="pick" data-drop="fac" data-id="${r.f.id}" aria-current="${r.f.id === f.id}">${avatar(r.f)}<span style="flex:1;min-width:0"><span class="row" style="justify-content:space-between;gap:8px;flex-wrap:nowrap"><b style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fullName(r.f))}</b><span class="tab small sub" style="white-space:nowrap">${r.h} / ${r.lim.std}</span></span>${meter(r.h, r.lim)}<span class="small muted">${esc(r.f.status || 'Status not set')} · ${L.status(r.h, r.lim)}</span><span class="pv small"></span></span></button>`).join('');
+  const facList = rows.map(r => `<button class="fac" data-act="pick" data-drop="fac" data-id="${r.f.id}" aria-current="${r.f.id === f.id}">${avatar(r.f)}<span style="flex:1;min-width:0"><span class="row" style="justify-content:space-between;gap:8px;flex-wrap:nowrap"><b style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fullName(r.f))}</b><span class="tab small sub" style="white-space:nowrap">${r.h} of ${r.lim.std}</span></span>${meter(r.h, r.lim, r.f)}<span class="small muted">${esc(r.f.status || 'Status not set')} · ${L.status(r.h, r.lim)}</span><span class="pv small"></span></span></button>`).join('');
   const load = `<div class="row" style="flex-wrap:nowrap">${avatar(f)}<div><h2>${esc(fullName(f))}</h2><div class="sub">${esc(f.status || 'Status not set')} · standard ${cur.lim.std}, cap ${cur.lim.cap}${cur.lim.deload ? ` · ${cur.lim.deload} hrs deloading` : ''}</div></div></div>
     <div class="row" style="justify-content:space-between;align-items:baseline"><span><span class="num" style="font-size:44px">${cur.h}</span> <span class="sub">of ${cur.lim.std} hrs</span></span><span>${L.status(cur.h, cur.lim)}</span></div>
-    ${meter(cur.h, cur.lim)}<div class="small muted">Line marks the standard (${cur.lim.std}) · bar ends at the cap (${cur.lim.cap})</div>
+    ${meter(cur.h, cur.lim, f)}<div class="small muted meterkey"><span><b class="k-std"></b>Standard load, ${cur.lim.std} hrs</span>${cur.lim.deload ? `<span><b class="k-dl"></b>Deloading, ${cur.lim.deload} hrs</span>` : ''}<span>Cap ${cur.lim.cap} hrs · bar runs to ${barScale(f, cur.lim)} hrs</span></div>
     ${mine.length ? `<table class="t"><tbody>${mine.map(o => `<tr><td style="width:1%">${pill(o.code)}</td><td>${dot(o.college)} ${esc(o.label)}</td><td class="n">${hrs(o)} hrs</td><td style="width:1%"><button class="btn quiet sm" data-act="unassign" data-id="${o.id}">Remove</button></td></tr>`).join('')}</tbody></table>` : `<div class="empty">No classes yet this term.</div>`}
     <a class="btn sm" href="#faculty/${f.id}" style="align-self:flex-start">Open profile</a>`;
   const subjList = codes.length ? codes.map((code, i) => {
@@ -238,14 +246,17 @@ function viewLoading() {
       return `<button class="sec" draggable="true" data-drag="sec" data-act="tick" data-id="${o.id}" aria-pressed="${on}" aria-disabled="${blocked}"><span class="box" aria-hidden="true">${on ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#1a1206" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>' : ''}</span><span style="flex:1"><span class="row" style="gap:8px"><b>${esc(o.label)}</b>${dot(o.college)}<span class="small muted">${esc(o.college)} · ${o.students || '?'} students · ${hrs(o)} hrs</span>${timeLabel(o)}</span><span class="small">${fit}</span></span></button>`;
     }).join('')}</div>` : ''}</div>`;
   }).join('') : `<div class="empty">${open.length ? 'No open sections match the search or the selected fields.' : 'Every class this term has a faculty member.'}</div>`;
-  return head + `<div class="cols">
-    <section class="panel" style="width:320px;flex:none"><div class="ph"><h3><span class="step">1</span>Faculty</h3><span class="small muted">Needs hours first</span></div><div style="display:flex;flex-direction:column;gap:2px;max-height:72vh;overflow:auto">${facList}</div></section>
-    <section class="panel" style="flex:1"><div class="ph"><h3><span class="step">2</span>Load</h3></div>${load}</section>
-    <section class="panel" style="flex:1.3"><div class="ph"><h3><span class="step">3</span>Subjects and sections</h3><span class="small muted">${open.length} open sections</span></div>
+  // Steps: 1 is current until you pick someone; then 1 and 2 show a tick and 3 is current.
+  const st1 = ui.picked ? 'done' : 'now', st2 = ui.picked ? 'done' : '', st3 = ui.picked ? 'now' : '';
+  const arrow = STEP_ARROW;
+  return head + `<div class="cols stepcols">
+    <section class="panel ${st1}" style="width:320px;flex:none"><div class="ph"><h3 class="steph">${stepN(1, st1)}Faculty</h3><span class="small muted">Needs hours first</span></div><div style="display:flex;flex-direction:column;gap:2px;max-height:72vh;overflow:auto">${facList}</div></section>${arrow}
+    <section class="panel ${st2}" style="flex:1"><div class="ph"><h3 class="steph">${stepN(2, st2)}Load</h3></div>${load}</section>${arrow}
+    <section class="panel ${st3}" style="flex:1.3"><div class="ph"><h3 class="steph">${stepN(3, st3)}Subjects and sections</h3><span class="small muted">${open.length} open sections</span></div>
       <input type="search" class="lsearch" data-lsearch placeholder="Search code, title, section or college" value="${esc(ui.lq || '')}" aria-label="Search open subjects">
       <div class="row" style="gap:6px" role="group" aria-label="Filter by field"><button class="fchip" data-act="disc" data-v="" aria-pressed="${!ui.disc.length}">All</button>${discs.map(d => { const [fg] = PILL[d] || ['#d9cbb4']; return `<button class="fchip" data-act="disc" data-v="${esc(d)}" aria-pressed="${ui.disc.includes(d)}"><span class="dot" style="background:${fg}"></span>${esc(d)}</button>`; }).join('')}</div>
       <div class="subjscroll">${subjList}</div>
-      <div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:12px"><span class="small sub">${ui.ticked.length ? `${ui.ticked.length} ${ui.ticked.length === 1 ? 'section' : 'sections'}, ${tickedHrs} hrs · load becomes ${cur.h + tickedHrs} hrs` : 'Select one or more sections'}</span><button class="btn main" data-act="assign" aria-disabled="${!ui.ticked.length}">Assign to ${esc(f.first.split(' ')[0])}</button></div>
+      <div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:12px"><span class="small ${ui.ticked.length ? 'sub' : 'muted'}">${ui.ticked.length ? `${ui.ticked.length} ${ui.ticked.length === 1 ? 'section' : 'sections'}, ${tickedHrs} hrs · load becomes ${cur.h + tickedHrs} hrs` : 'Tick one or more sections above, then assign them'}</span><button class="btn ${ui.ticked.length ? 'main' : ''}" data-act="assign" aria-disabled="${!ui.ticked.length}">Assign to ${esc(f.first.split(' ')[0])}</button></div>
     </section></div>`;
 }
 function leftovers(open, rows) {
@@ -397,6 +408,178 @@ function meetingDialog(id) {
   dlg.showModal();
 }
 
+// ---------- Faculty form: a Google Form faculty fill in, and an import that shows every change first ----------
+// Question titles are shared by the form script and the import, so the response sheet's columns match.
+const FQ = { last: 'Last name', first: 'First name', mi: 'Middle initial', post: 'Postnominals (for example MSc, PhD)', emp: 'Employee number', email: 'Work email',
+  status: 'Employment status', rank: 'Academic rank', hired: 'Date hired', spec: 'Fields of specialization',
+  quals: 'Subjects you are qualified to teach', c1: 'First choice of subject', c2: 'Second choice of subject', c3: 'Third choice of subject',
+  unav: 'Times you cannot teach', heat: 'Avoid rooms that are hot in the afternoon', ground: 'Prefer ground-floor rooms',
+  aff: 'Professional affiliations', ach: 'Research, extension, trainings and awards' };
+const FQ_DEG = ['Highest degree', 'Second degree', 'Third degree'];
+const FQ_DF = { degree: 'degree title', major: 'major or specialization', school: 'school', year: 'year finished', thesis: 'thesis or dissertation title' };
+const FQ_COLS = ['Morning (7:00 AM to 12:00 NN)', 'Afternoon (1:00 to 6:00 PM)'];
+const RANKS = ['Instructor I', 'Instructor II', 'Instructor III', 'Assistant Professor I', 'Assistant Professor II', 'Assistant Professor III', 'Assistant Professor IV', 'Associate Professor I', 'Associate Professor II', 'Associate Professor III', 'Associate Professor IV', 'Associate Professor V', 'Professor I', 'Professor II', 'Professor III', 'Professor IV', 'Professor V', 'Professor VI', 'College Professor', 'University Professor', 'Lecturer', 'Not applicable'];
+const subjOption = x => x.code + ' · ' + (x.title || '');
+function facultyFormScript() {
+  const subjects = S().subjects.slice().sort((a, b) => a.code.localeCompare(b.code)).map(subjOption);
+  return `// Creates the PLATE faculty information form and its response sheet in your Google Drive.
+// 1. Go to script.google.com, choose New project, delete what is there and paste all of this.
+// 2. Choose Run (createPlateFacultyForm). Allow access when Google asks.
+// 3. Open Execution log: it lists the link to send to faculty, the link to edit the form, and the response sheet.
+function createPlateFacultyForm() {
+  const Q = ${JSON.stringify(FQ)};
+  const DEG = ${JSON.stringify(FQ_DEG)}, DF = ${JSON.stringify(FQ_DF)}, COLS = ${JSON.stringify(FQ_COLS)};
+  const RANKS = ${JSON.stringify(RANKS)};
+  const SUBJECTS = ${JSON.stringify(subjects)};
+  const form = FormApp.create('Faculty information for loading and accreditation')
+    .setDescription('Pampanga State University, College of Arts and Sciences. This form updates your faculty profile used for loading, schedules and accreditation records. It takes about ten minutes. You can edit your answers later with the link shown after you submit.')
+    .setAllowResponseEdits(true).setProgressBar(true);
+  const text = (t, req, help) => form.addTextItem().setTitle(t).setRequired(!!req).setHelpText(help || '');
+  const para = (t, help) => form.addParagraphTextItem().setTitle(t).setHelpText(help || '');
+  const page = (t, help) => form.addPageBreakItem().setTitle(t).setHelpText(help || '');
+
+  form.addSectionHeaderItem().setTitle('Basic details');
+  text(Q.last, true); text(Q.first, true); text(Q.mi); text(Q.post, false, 'Leave blank if none.');
+  text(Q.emp, true); text(Q.email, false, 'Your university email address.');
+  form.addMultipleChoiceItem().setTitle(Q.status).setChoiceValues(['Permanent', 'Temporary', 'COS', 'Part-time']).setRequired(true);
+  form.addListItem().setTitle(Q.rank).setChoiceValues(RANKS).setRequired(true);
+  form.addDateItem().setTitle(Q.hired).setHelpText('Your first day of service at the university.');
+  text(Q.spec, false, 'Separate with commas, for example: Ecology, Microbiology');
+
+  page('Education', 'Start with your highest degree. Leave the second and third degree blank if they do not apply.');
+  DEG.forEach((d, i) => {
+    form.addSectionHeaderItem().setTitle(d);
+    text(d + ': ' + DF.degree, i === 0, 'For example: MS Biology, BS Biology');
+    text(d + ': ' + DF.major, false, 'Optional');
+    text(d + ': ' + DF.school, i === 0);
+    form.addTextItem().setTitle(d + ': ' + DF.year).setRequired(i === 0).setValidation(FormApp.createTextValidation().requireNumberBetween(1950, 2100).setHelpText('Enter a year, for example 2019').build());
+    para(d + ': ' + DF.thesis, 'Optional');
+  });
+
+  page('Teaching');
+  form.addCheckboxItem().setTitle(Q.quals).setChoiceValues(SUBJECTS).setHelpText('Tick every subject you can handle.');
+  [Q.c1, Q.c2, Q.c3].forEach(t => form.addListItem().setTitle(t).setChoiceValues(['No preference'].concat(SUBJECTS)).setHelpText(${JSON.stringify('For ' + term() + '.')}));
+
+  page('Availability');
+  form.addCheckboxGridItem().setTitle(Q.unav).setRows(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']).setColumns(COLS)
+    .setHelpText('Tick only times you cannot teach at all, such as a standing commitment approved by the college. Leave blank if you are available all week.');
+  form.addMultipleChoiceItem().setTitle(Q.heat).setChoiceValues(['Yes', 'No']);
+  form.addMultipleChoiceItem().setTitle(Q.ground).setChoiceValues(['Yes', 'No']);
+
+  page('Professional record');
+  para(Q.aff, 'One per line, in this form: Organization | Role or membership | Year joined. Example: Biology Teachers Association of the Philippines | Member | 2021');
+  para(Q.ach, 'One per line, in this form: Type | Title | Date | Details. Type is one of Research, Presentation, Extension, Training, Award, License or Other. Example: Training | Writing Course Syllabi | 2025-08-14 | Certificate of completion');
+
+  const sheet = SpreadsheetApp.create('Faculty information responses (PLATE)');
+  form.setDestination(FormApp.DestinationType.SPREADSHEET, sheet.getId());
+  Logger.log('Send this link to faculty: ' + form.getPublishedUrl());
+  Logger.log('Edit the form: ' + form.getEditUrl());
+  Logger.log('Responses sheet: ' + sheet.getUrl());
+}
+`;
+}
+// Comma-separated values with quoted fields, as Google Sheets downloads them.
+function parseCsv(text) {
+  const rows = []; let row = [], cell = '', q = false; text = String(text).replace(/^﻿/, '');
+  for (let i = 0; i < text.length; i++) { const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(cell); cell = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; } else cell += c; }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+const normName = x => String(x || '').toLowerCase().replace(/[^a-z]/g, '');
+function isoDate(v) { v = String(v || '').trim(); if (!v) return ''; let m;
+  if ((m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  if ((m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) return `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  const t = Date.parse(v); return isNaN(t) ? v : new Date(t).toISOString().slice(0, 10); }
+// Each response compared with PLATE: a list of changes per person, each one applied only if ticked.
+function facultyChanges(rows) {
+  const s = S(), T = term(); const head = rows[0].map(h => h.trim()); const col = t => head.indexOf(t);
+  const val = (r, t) => { const i = col(t); return i < 0 ? '' : String(r[i] || '').trim(); };
+  const byKey = new Map(); // latest response per person
+  for (const r of rows.slice(1)) { const k = val(r, FQ.emp) || normName(val(r, FQ.last) + val(r, FQ.first)); if (k) byKey.set(k, r); }
+  const codes = new Set(s.subjects.map(x => x.code)); const codeOf = v => { const c = String(v).split(' · ')[0].trim(); return codes.has(c) ? c : ''; };
+  const out = [];
+  for (const r of byKey.values()) {
+    const g = k => val(r, FQ[k]);
+    const emp = g('emp'), last = g('last'), first = g('first'); if (!last && !emp) continue;
+    let f = (emp && s.faculty.find(x => String(x.emp || '').trim() === emp)) || s.faculty.find(x => normName(x.last) === normName(last) && normName(x.first) === normName(first));
+    const how = !f ? 'new' : emp && String(f.emp || '').trim() === emp ? 'employee number' : 'name';
+    const fid = f ? f.id : 'new-' + uid().slice(0, 6);
+    const items = [];
+    // details
+    const det = { last, first, mi: g('mi'), post: g('post'), emp, email: g('email'), status: g('status'), rank: g('rank') === 'Not applicable' ? '' : g('rank'), hired: isoDate(g('hired')), spec: g('spec'), heat: g('heat'), ground: g('ground') };
+    const un = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => { const v = val(r, FQ.unav + ' [' + d + ']'); const am = v.includes(FQ_COLS[0]), pm = v.includes(FQ_COLS[1]); return am && pm ? d : am ? d + ' before 12:00 PM' : pm ? d + ' after 12:00 PM' : ''; }).filter(Boolean).join('; ');
+    if (head.some(h => h.startsWith(FQ.unav + ' ['))) det.unavailable = un;
+    const labels = Object.fromEntries(FAC_FIELDS.map(([k, l]) => [k, l]));
+    for (const [k, v] of Object.entries(det)) {
+      if (k !== 'unavailable' && !v) continue; const old = f ? String(f[k] || '') : '';
+      if (v === old) continue;
+      items.push({ text: `${(labels[k] || k).replace(/ \(.*\)$/, '')}: ${f && old ? old + ' → ' : ''}${v || 'available all week'}`, apply: st => { st._f[fid][k] = v; } });
+    }
+    // qualified subjects (added, never removed)
+    const qa = val(r, FQ.quals); // checkbox answers are joined with ", ", and titles can contain commas
+    const quals = [...new Set(s.subjects.filter(x => qa.includes(subjOption(x))).map(x => x.code).concat(qa.split(', ').map(codeOf).filter(Boolean)))];
+    const addQ = quals.filter(c => !(f && (f.quals || []).includes(c)));
+    if (addQ.length) items.push({ text: `Adds qualified subjects: ${addQ.join(', ')}`, apply: st => { const x = st._f[fid]; x.quals = [...new Set((x.quals || []).concat(addQ))]; } });
+    // preferences for this term
+    const ch = ['c1', 'c2', 'c3'].map(k => codeOf(g(k)));
+    const p0 = (f && L.prefOf(s, f.id, T)) || {};
+    if (ch.some(Boolean) && ch.some((c, i) => c !== (p0['c' + (i + 1)] || ''))) items.push({ text: `Preferences for ${T}: ${ch.map((c, i) => `${i + 1}. ${c || 'none'}`).join(', ')}`, apply: st => { let p = st.preferences.find(x => x.facultyId === fid && x.term === T); if (!p) { p = { facultyId: fid, term: T }; st.preferences.push(p); } ch.forEach((c, i) => { p['c' + (i + 1)] = c; }); } });
+    // degrees
+    const edu = s.education.filter(e => f && e.facultyId === f.id);
+    FQ_DEG.forEach(d => { const e = Object.fromEntries(Object.entries(FQ_DF).map(([k, t]) => [k, val(r, d + ': ' + t)])); if (!e.degree) return;
+      const ex = edu.find(x => normName(x.degree) === normName(e.degree));
+      if (!ex) items.push({ text: `Adds degree: ${[e.degree, e.major, e.school, e.year].filter(Boolean).join(', ')}${e.thesis ? '. Thesis: ' + e.thesis : ''}`, apply: st => { st.education.push({ id: uid(), facultyId: fid, ...e }); } });
+      else { const diff = Object.keys(e).filter(k => e[k] && e[k] !== String(ex[k] || '')); if (diff.length) items.push({ text: `Updates ${ex.degree}: ${diff.map(k => FQ_DF[k] + ' ' + e[k]).join('; ')}`, apply: st => { const y = st.education.find(x => x.id === ex.id); diff.forEach(k => { y[k] = e[k]; }); } }); } });
+    // affiliations and achievements, one per line
+    const lines = t => val(r, t).split(/\r?\n/).map(x => x.trim()).filter(Boolean).map(x => x.split('|').map(y => y.trim()));
+    lines(FQ.aff).forEach(([org, role = '', since = '']) => { if (!org || s.affiliations.some(x => f && x.facultyId === f.id && normName(x.org) === normName(org))) return;
+      items.push({ text: `Adds affiliation: ${[org, role, since].filter(Boolean).join(', ')}`, apply: st => { st.affiliations.push({ id: uid(), facultyId: fid, org, role, since }); } }); });
+    const KINDS = REC.achievements.fields[0][2];
+    lines(FQ.ach).forEach(parts => { let [kind, title, date = '', detail = ''] = parts; if (parts.length === 1) { title = kind; kind = 'Other'; } if (!title) return;
+      kind = KINDS.find(k => k.toLowerCase() === String(kind).toLowerCase()) || 'Other';
+      if (s.achievements.some(x => f && x.facultyId === f.id && normName(x.title) === normName(title))) return;
+      items.push({ text: `Adds ${kind.toLowerCase()}: ${title}${date ? ', ' + date : ''}`, apply: st => { st.achievements.push({ id: uid(), facultyId: fid, kind, title, date: isoDate(date) || date, detail }); } }); });
+    out.push({ fid, isNew: !f, how, name: [last, first].filter(Boolean).join(', ') || emp, items });
+  }
+  return out;
+}
+function facultyFormDialog() {
+  dlg.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:16px;max-width:640px"><div><h2>Faculty form</h2><p class="sub small" style="margin:4px 0 0">Faculty fill in a Google Form. You download the answers and PLATE shows every change before anything is saved.</p></div>
+    <section class="panel"><h3>1. Create the form (once)</h3><ol class="small steps"><li>Copy the script below. It already lists your ${S().subjects.length} subjects.</li><li>Go to <b>script.google.com</b>, choose <b>New project</b>, delete what is there and paste.</li><li>Choose <b>Run</b> and allow access. The <b>Execution log</b> shows the link to send to faculty and the response sheet.</li></ol>
+      <div class="row"><button type="button" class="btn" data-ff="copy">Copy script</button><span class="small muted" data-ff="copied"></span></div></section>
+    <section class="panel"><h3>2. Import the answers</h3><ol class="small steps"><li>Open the response sheet, then <b>File → Download → Comma-separated values (.csv)</b>.</li><li>Choose that file here. You review each change before it is saved.</li></ol>
+      <label class="btn" style="align-self:flex-start">Choose CSV file<input type="file" accept=".csv,text/csv" data-ff="file" hidden></label><span class="small err" data-ff="err"></span></section>
+    <div class="row" style="justify-content:flex-end"><button class="btn quiet" value="cancel">Close</button></div></form>`;
+  dlg.onclick = async e => { const b = e.target.closest('[data-ff=copy]'); if (!b) return; const txt = facultyFormScript();
+    try { await navigator.clipboard.writeText(txt); dlg.querySelector('[data-ff=copied]').textContent = 'Copied. Paste it into a new Apps Script project.'; }
+    catch { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'width:100%;height:160px'; b.closest('section').append(ta); ta.select(); dlg.querySelector('[data-ff=copied]').textContent = 'Select all of the text below and copy it.'; } };
+  dlg.onchange = async e => { const t = e.target; if (t.dataset.ff !== 'file' || !t.files[0]) return;
+    const rows = parseCsv(await t.files[0].text()); const err = dlg.querySelector('[data-ff=err]');
+    if (rows.length < 2 || !rows[0].some(h => h.trim() === FQ.last)) { err.textContent = 'This file does not look like the faculty form responses. Download the response sheet as CSV and try again.'; return; }
+    const people = facultyChanges(rows); dlg.onclick = dlg.onchange = dlg.onclose = null; dlg.close(); importReview(people); };
+  dlg.onclose = () => { dlg.onclick = dlg.onchange = dlg.onclose = null; };
+  dlg.returnValue = ''; dlg.showModal();
+}
+function importReview(people) {
+  const withChanges = people.filter(p => p.items.length), same = people.length - withChanges.length;
+  dlg.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:14px;max-width:720px"><div><h2>Review faculty answers</h2><p class="sub small" style="margin:4px 0 0">${people.length} ${people.length === 1 ? 'response' : 'responses'}. ${withChanges.length ? 'Untick anything you do not want to save.' : 'Nothing to change.'}${same ? ` ${same} already ${same === 1 ? 'matches' : 'match'} PLATE.` : ''}</p></div>
+    ${withChanges.map((p, pi) => `<section class="panel imp"><div class="ph"><h3>${esc(p.name)}</h3><span class="small ${p.isNew ? 'warn' : 'muted'}">${p.isNew ? 'Not in PLATE yet: adds a new faculty member' : 'Matched by ' + p.how}</span></div>
+      ${p.items.map((it, ii) => `<label class="row small impline"><input type="checkbox" data-imp="${pi}.${ii}" checked><span>${esc(it.text)}</span></label>`).join('')}</section>`).join('')}
+    <div class="row" style="justify-content:flex-end"><button class="btn quiet" value="cancel">Cancel</button>${withChanges.length ? '<button class="btn main" value="save">Save ticked changes</button>' : ''}</div></form>`;
+  dlg.onclose = () => { if (dlg.open) return; const ticked = [...dlg.querySelectorAll('[data-imp]:checked')].map(x => x.dataset.imp.split('.').map(Number)); dlg.onclose = null;
+    if (dlg.returnValue !== 'save' || !ticked.length) return;
+    let n = 0; const added = [];
+    update(st => { st._f = {}; st.faculty.forEach(f => { st._f[f.id] = f; });
+      for (const [pi, ii] of ticked) { const p = withChanges[pi];
+        if (p.isNew && !st._f[p.fid]) { const nf = { id: p.fid, emp: '', last: '', first: '', mi: '', post: '', status: '', rank: '', email: '', hired: '', spec: '', quals: [], latestEnd: '', heat: '', ground: '', unavailable: '', active: 'Yes', photo: '' }; st.faculty.push(nf); st._f[p.fid] = nf; added.push(p.name); }
+        p.items[ii].apply(st); n++; }
+      delete st._f; }, 'Import faculty form');
+    toast(`Saved ${n} ${n === 1 ? 'change' : 'changes'}${added.length ? `, including ${added.length} new faculty ${added.length === 1 ? 'member' : 'members'}` : ''}.`); };
+  dlg.returnValue = ''; dlg.showModal();
+}
+
 // ---------- Generate: choice, progress overlay, three options ----------
 const CLASH_TXT = /same faculty\)|for the same section|^Room .* is taken/;
 const STYLES = [['balanced', 'Balanced', 'Spreads each section\'s classes across the week.'], ['compact', 'Compact', 'Fewer days on campus and fewer long gaps between classes.'], ['mornings', 'Mornings first', 'Places classes as early in the day as the rules allow.']];
@@ -544,7 +727,7 @@ function conflictDialog(oid, base, m) {
     if (consult) st.consult = st.consult.filter(c => c.term !== st.term).concat(clone(consult)); }, label);
   dlg.onclick = e => { const b = e.target.closest('[data-fix]'); if (!b) return; const f = res.fixes[+b.dataset.fix]; dlg.onclick = dlg.onclose = null; dlg.close();
     apply(f.self, f.after, f.consult, 'Move class and fix clash'); toast('Applied: ' + title(f)); };
-  dlg.onclose = () => { dlg.onclick = dlg.onclose = null; if (dlg.returnValue === 'keep') { apply(m, {}, null, 'Move class, clash kept'); toast(o.code + ' ' + o.label + ' placed at ' + where(m) + '. The problem is listed under Checks.'); } };
+  dlg.onclose = () => { if (dlg.open) return; dlg.onclick = dlg.onclose = null; if (dlg.returnValue === 'keep') { apply(m, {}, null, 'Move class, clash kept'); toast(o.code + ' ' + o.label + ' placed at ' + where(m) + '. The problem is listed under Checks.'); } };
   dlg.returnValue = ''; dlg.showModal();
 }
 
@@ -627,15 +810,15 @@ function viewFaculty(id) {
   const fl = ui.ffilter || '';
   const rows = S().faculty.filter(f => !fl || (f.status || 'Not set') === fl).slice().sort((a, b) => a.last.localeCompare(b.last));
   const statuses = [...new Set(S().faculty.map(f => f.status || 'Not set'))].sort();
-  return `<div class="pagehead"><div><h1>Faculty</h1><p>${active().length} active faculty members · ${esc(term())}</p></div><div class="row"><a class="btn" href="#print/all">Print all programs</a><button class="btn main" data-act="addfac">Add faculty member</button></div></div>
+  return `<div class="pagehead"><div><h1>Faculty</h1><p>${active().length} active faculty members · ${esc(term())}</p></div><div class="row"><button class="btn" data-act="facform">Faculty form</button><a class="btn" href="#print/all">Print all programs</a><button class="btn main" data-act="addfac">Add faculty member</button></div></div>
     <div class="row" style="gap:6px;margin-bottom:16px" role="group" aria-label="Filter by status"><button class="fchip" data-act="ffilter" data-v="" aria-pressed="${!fl}">All</button>${statuses.map(s => `<button class="fchip" data-act="ffilter" data-v="${esc(s)}" aria-pressed="${fl === s}">${esc(s)}</button>`).join('')}</div>
-    <div class="gallery">${rows.map(f => { const h = L.loadOf(S(), f.id, term()), lim = L.limits(S(), f); const d = S().designations.filter(x => x.facultyId === f.id); const field = [...fieldsOf(f)][0]; const [fg, bg] = PILL[field] || ['#d9cbb4', '#26221f'];
+    <div class="gallery">${(() => rows.map(f => { const h = L.loadOf(S(), f.id, term()), lim = L.limits(S(), f); const d = S().designations.filter(x => x.facultyId === f.id); const field = [...fieldsOf(f)][0]; const [fg, bg] = PILL[field] || ['#d9cbb4', '#26221f'];
       const ev = ui.vaultKey && (ui.vaultData.records.find(r => r.facultyId === f.id && r.term === term()));
       return `<a class="gcard" href="#faculty/${f.id}" style="${/^no/i.test(f.active) ? 'opacity:.5' : ''}">
         <div class="gpor" style="background:${bg || '#26221f'};color:${fg}">${f.photo ? `<img src="${f.photo}" alt="">` : `<span>${esc(initials(f))}</span>`}${ev ? `<div class="ghex">${hexagon(ev, true)}</div>` : ''}</div>
         <div class="gbody"><b class="gname">${esc(fullName(f))}</b><span class="small sub">${esc([f.rank, f.status || 'Status not set'].filter(Boolean).join(' · '))}</span>
         ${f.spec ? `<span class="small muted gspec">${esc(f.spec)}</span>` : ''}
-        ${meter(h, lim)}<span class="row small" style="justify-content:space-between"><span class="sub">${h} of ${lim.std} hrs · ${L.status(h, lim)}</span>${d.length ? `<span class="chipd">${esc(d[0].title)}</span>` : ''}</span></div></a>`; }).join('')}</div>`;
+        ${meter(h, lim, f)}<span class="row small" style="justify-content:space-between"><span class="sub">${h} of ${lim.std} hrs · ${L.status(h, lim)}</span>${d.length ? `<span class="chipd">${esc(d[0].title)}</span>` : ''}</span></div></a>`; }).join(''))()}</div>`;
 }
 const serviceYears = f => { if (!f.hired) return null; const y = (Date.now() - Date.parse(f.hired)) / 3.156e10; return y >= 0 ? Math.floor(y) : null; };
 function tile(label, val, badge) { return `<div class="at"><div class="atl"><span>${esc(label)}</span>${badge ? `<span class="bd">${esc(badge)}</span>` : ''}</div><div class="atv" title="${esc(val)}">${esc(val || '—')}</div></div>`; }
@@ -673,7 +856,7 @@ function facultyProfile(id) {
     <h1 class="pname" id="pname">${esc(f.first)} ${f.mi ? esc(f.mi) + '. ' : ''}${esc(f.last)}${f.post ? ', ' + esc(f.post) : ''}</h1>
     <div class="prole">${esc([f.rank, f.status || 'Status not set'].filter(Boolean).join(' · '))}${des.filter(d => d.title).map(d => `<span class="chipd">${esc(d.title)}</span>`).join('')}</div>
     <div class="edu">${edu.length ? edu.map(e => `<div><button class="lg ${s.logos[e.school] ? 'has' : ''} ${(s.logoMeta[e.school] || {}).dark ? 'ondark' : ''}" data-act="logo" data-name="${esc(e.school)}" title="Upload the ${esc(e.school)} logo">${logo(e.school)}</button><button class="degree" data-act="rec" data-coll="education" data-rid="${e.id}" title="${esc(e.thesis ? 'Thesis: ' + e.thesis + ' · ' : '')}Click to edit"><b>${esc(e.degree)}</b>${e.major ? `<span class="sub">, ${esc(e.major)}</span>` : ''}<span class="muted"> · </span>${esc(e.school)}${e.year ? `<span class="muted"> · ${esc(e.year)}</span>` : ''}</button></div>`).join('') : `<div class="muted">No education recorded. <button class="linkbtn" data-act="rec" data-coll="education" data-fid="${f.id}">Add a degree</button></div>`}</div>
-    <div class="kpis"><div><div class="kv">${h} <span class="kvs">of ${lim.std} hrs</span></div><div class="kl">Load, ${esc(T)} · ${L.status(h, lim)}${lim.deload ? ` · ${lim.deload} hrs deloading` : ''}</div><div style="margin-top:12px">${meter(h, lim)}</div></div>
+    <div class="kpis"><div><div class="kv">${h} <span class="kvs">of ${lim.std} hrs</span></div><div class="kl">Load, ${esc(T)} · ${L.status(h, lim)}${lim.deload ? ` · ${lim.deload} hrs deloading` : ''}</div><div style="margin-top:12px">${meter(h, lim, f)}</div></div>
       <div><div class="kv2 ${ps.cls}">${esc(ps.text)}</div><div class="kl">Faculty program</div>
         <div class="row" style="margin-top:10px"><a class="btn main" href="#print/${f.id}">Print program</a><a class="btn" href="${esc(emailUrl(f))}" target="_blank" rel="noopener" data-act="emailed" data-id="${f.id}">Draft email</a>
         <label class="check small"><input type="checkbox" data-signed="${f.id}" ${lg.signed && !ps.changed ? 'checked' : ''} ${lg.hash && !ps.changed ? '' : 'disabled'}> Signed</label></div></div></div>
@@ -1117,11 +1300,13 @@ function studentProfile(id) {
   const sectionSel = it => { const own = s.offerings.filter(o => o.term === T && o.code === it.code && o.kind === 'own'); return own.length ? `<select data-advsec="${esc(it.code)}" style="max-width:100%">${own.map(o => `<option value="${o.id}" ${o.id === it.offeringId ? 'selected' : ''}>${esc(o.label)} · ${shortTimes(o)}</option>`).join('')}</select>` : `<span class="small muted">${subj(it.code) ? 'No section this term yet' : 'Offered by another department'}</span>`; };
   return `<div class="pagehead"><div class="row" style="flex-wrap:nowrap"><a class="btn quiet sm" href="#students">Students</a><div><h1>${esc(st.last)}, ${esc(st.first)}</h1><p>${esc(st.id)} · ${esc(st.program)} ${esc(st.curYear)} curriculum · year ${esc(st.level)} · ${esc(st.type)}</p></div></div>
     <div class="row"><button class="btn" data-act="suggest">Suggest a load</button><button class="btn main" data-act="saveadv" ${draft.items.length ? '' : 'aria-disabled="true"'}>Save advised load</button><button class="btn quiet" data-act="print">Print advising slip</button></div></div>
-    <div class="cols"><section class="panel" style="flex:1.2;min-width:0"><div class="ph"><h3>Grades by curriculum</h3><span class="small muted">Set each subject's result. Passed and Credited count toward prerequisites.</span></div>
+    ${(() => { const hasRec = s.records.some(r => r.studentId === st.id), saved = s.advised.find(a => a.studentId === st.id && a.term === T);
+      const same = saved && JSON.stringify(saved.items) === JSON.stringify(draft.items); ui.advSteps = [hasRec ? 'done' : 'now', same ? 'done' : hasRec ? 'now' : '']; return ''; })()}
+    <div class="cols stepcols"><section class="panel ${ui.advSteps[0]}" style="flex:1.2;min-width:0"><div class="ph"><h3 class="steph">${stepN(1, ui.advSteps[0])}Grades by curriculum</h3><span class="small muted">Set each subject's result. Passed and Credited count toward prerequisites.</span></div>
       ${Object.entries(groups).map(([k, list]) => { const [lv, sem] = k.split('|'); return `<div><div class="small muted" style="margin:8px 0 4px">Year ${lv}, ${sem} semester</div><table class="t"><tbody>${list.map(c => { const r = recOf(c.code); return `<tr><td style="width:1%">${subj(c.code) ? pill(c.code) : `<span class="chip">${esc(c.code)}</span>`}</td><td class="small sub">${esc((subj(c.code) || {}).title || c.cls || '')}${c.pre ? `<span class="muted"> · needs ${esc(c.pre)}</span>` : ''}</td><td style="width:150px"><select data-rec="${esc(st.id)}" data-code="${esc(c.code)}" aria-label="Result for ${esc(c.code)}">${RESULTS.map(v => `<option ${v === r ? 'selected' : ''} value="${v}">${v || 'Not taken'}</option>`).join('')}</select></td></tr>`; }).join('')}</tbody></table></div>`; }).join('')}
     </section>
-    <div style="flex:1;display:flex;flex-direction:column;gap:16px;min-width:0">
-    <section class="panel"><div class="ph"><h3>Advised load, ${esc(T)}</h3><span class="small ${units > max ? 'err' : 'sub'}">${units} of ${max} units</span></div>
+    ${STEP_ARROW}<div style="flex:1;display:flex;flex-direction:column;gap:16px;min-width:0">
+    <section class="panel ${ui.advSteps[1]}"><div class="ph"><h3 class="steph">${stepN(2, ui.advSteps[1])}Advised load, ${esc(T)}</h3><span class="small ${units > max ? 'err' : 'sub'}">${units} of ${max} units</span></div>
       ${picked.length ? `<table class="t"><tbody>${picked.map(it => `<tr><td style="width:1%">${subj(it.code) ? pill(it.code) : esc(it.code)}</td><td>${sectionSel(it)}${clashOf(it) ? `<div class="small err">Clashes with ${esc(clashOf(it).code)}</div>` : ''}</td><td class="n">${+(subj(it.code) || {}).units || 3}</td><td style="width:1%"><button class="btn quiet sm" data-act="advdel" data-code="${esc(it.code)}">Remove</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nothing yet. Use Suggest a load, or add subjects below.</div>'}</section>
     <section class="panel"><h3>Can take this term</h3>${elig.filter(e => e.ok && !draft.items.some(i => i.code === e.code)).map(e => `<div class="row" style="justify-content:space-between"><span>${subj(e.code) ? pill(e.code) : esc(e.code)} <span class="small muted">year ${e.level}${e.own.length ? '' : subj(e.code) ? ' · no section this term yet' : ' · other department'}</span></span><button class="btn sm" data-act="advadd" data-code="${esc(e.code)}">Add</button></div>`).join('') || '<p class="muted small" style="margin:0">No other subjects are open to this student this term.</p>'}
       <h3>Not yet</h3><ul class="issues small">${elig.filter(e => !e.ok).slice(0, 14).map(e => `<li class="muted"><b>${esc(e.code)}</b>: ${e.missing.length ? 'needs ' + esc(e.missing.join(', ')) : 'offered in the ' + esc(e.sem) + ' semester'}</li>`).join('')}</ul></section></div></div>
@@ -1139,11 +1324,13 @@ function viewExams() {
   const field = (k, l, t = 'text') => `<label class="f">${l}<input data-exam="${k}" type="${t}" value="${esc(c[k])}"></label>`;
   const byDay = {}; (ex ? ex.slots : []).forEach(x => (byDay[x.day] = byDay[x.day] || []).push(x));
   const name = id => (facOf(id) ? fullName(facOf(id)) : '');
-  const table = Object.keys(byDay).sort().map(d => `<h3 style="margin-top:12px">${esc(dateOf(+d))}</h3><table class="t"><thead><tr><th>Time</th><th>Subject</th><th>Section</th><th>Room</th><th>Proctor</th></tr></thead><tbody>${byDay[d].sort((a, b) => a.start - b.start).map(x => `<tr><td class="tab">${L.fmt(x.start)} to ${L.fmt(x.end)}</td><td>${pill(x.code)}</td><td>${esc(x.label)}</td><td>${esc(x.room)}</td><td>${esc(name(x.proctor))}${x.proctor !== x.teacher ? `<span class="small warn"> · for ${esc((facOf(x.teacher) || {}).last || '')}</span>` : ''}</td></tr>`).join('')}</tbody></table>`).join('');
+  const table = Object.keys(byDay).sort().map(d => `<h3 class="dayh" style="margin-top:12px">${esc(dateOf(+d))}</h3><table class="t"><thead><tr><th>Time</th><th>Subject</th><th>Section</th><th>Room</th><th>Proctor</th></tr></thead><tbody>${byDay[d].sort((a, b) => a.start - b.start).map(x => `<tr><td class="tab">${L.fmt(x.start)} to ${L.fmt(x.end)}</td><td>${pill(x.code)}</td><td>${esc(x.label)}</td><td>${esc(x.room)}</td><td>${esc(name(x.proctor))}${x.proctor !== x.teacher ? `<span class="small warn"> · for ${esc((facOf(x.teacher) || {}).last || '')}</span>` : ''}</td></tr>`).join('')}</tbody></table>`).join('');
   return `<div class="pagehead"><div><h1>Exams</h1><p>${esc(T)} · Biology and Environmental Science sections only. Faculty proctor their own class unless two of their exams overlap.</p></div>
     <div class="row"><button class="btn main" data-act="genexam">Make timetable</button>${ex ? '<button class="btn quiet" data-act="print">Print</button>' : ''}</div></div>
-    <section class="panel" style="margin-bottom:16px"><div class="form">${field('period', 'Exam period')}${field('startDate', 'First exam day', 'date')}${field('days', 'Number of exam days', 'number')}${field('hours', 'Exam hours')}${field('lecMin', 'Minutes, lecture-only subjects', 'number')}${field('labMin', 'Minutes, subjects with lab', 'number')}</div><p class="small muted" style="margin:0">Sundays are skipped. Noon to 1 PM stays free. Rooms marked "Can host exams" on Term → Rooms are used.</p></section>
-    ${ex ? `<section class="panel">${ex.failed.length ? `<p class="err" style="margin:0">Could not fit: ${esc(ex.failed.join(', '))}. Add an exam day or a room.</p>` : ''}${table}</section>` : '<div class="empty">No timetable yet for this period. Staffed classes are needed first.</div>'}
+    ${(() => { const e1 = ex || c.startDate ? 'done' : 'now', e2 = ex ? 'done' : c.startDate ? 'now' : '';
+      return `<section class="panel ${e1}" style="margin-bottom:16px"><div class="ph"><h3 class="steph">${stepN(1, e1)}Exam settings</h3><span class="small muted">${c.startDate ? '' : 'Set the first exam day'}</span></div><div class="form">${field('period', 'Exam period')}${field('startDate', 'First exam day', 'date')}${field('days', 'Number of exam days', 'number')}${field('hours', 'Exam hours')}${field('lecMin', 'Minutes, lecture-only subjects', 'number')}${field('labMin', 'Minutes, subjects with lab', 'number')}</div><p class="small muted" style="margin:0">Sundays are skipped. Noon to 1 PM stays free. Rooms marked "Can host exams" on Term → Rooms are used.</p></section>
+    <section class="panel ${e2}"><div class="ph"><h3 class="steph">${stepN(2, e2)}Timetable</h3>${ex ? `<span class="small muted">${ex.slots.length} ${ex.slots.length === 1 ? 'exam' : 'exams'} placed</span>` : ''}</div>
+      ${ex ? `${ex.failed.length ? `<p class="err" style="margin:0">Could not fit: ${esc(ex.failed.join(', '))}. Add an exam day or a room.</p>` : ''}${table}` : `<div class="empty">No timetable yet for this period. ${c.startDate ? 'Choose Make timetable.' : 'Set the exam settings above, then choose Make timetable.'} Staffed classes are needed first.</div>`}</section>`; })()}
     ${ex ? printBox(doc(c.period.toUpperCase() + ' EXAMINATION SCHEDULE', table.replace(/<span class="pill[^>]*>([^<]*)<\/span>/g, '$1'), T)) : ''}`;
 }
 
@@ -1227,8 +1414,8 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
   if (b.getAttribute('aria-disabled') === 'true' && b.dataset.act !== 'tick') return;
   const a = b.dataset.act, id = b.dataset.id;
-  if (a === 'pick') { ui.sel = id; ui.ticked = []; ui.open = null; ui.next = null; ui.view = 'faculty'; render(); }
-  if (a === 'pickfor') { ui.sel = id; ui.ticked = []; ui.open = b.dataset.code; ui.next = null; ui.view = 'faculty'; render(); }
+  if (a === 'pick') { ui.picked = true; ui.sel = id; ui.ticked = []; ui.open = null; ui.next = null; ui.view = 'faculty'; render(); }
+  if (a === 'pickfor') { ui.picked = true; ui.sel = id; ui.ticked = []; ui.open = b.dataset.code; ui.next = null; ui.view = 'faculty'; render(); }
   if (a === 'lview') { ui.view = b.dataset.v; render(); }
   if (a === 'disc') { const v = b.dataset.v; ui.disc = !v ? [] : ui.disc.includes(v) ? ui.disc.filter(x => x !== v) : ui.disc.concat(v); render(); }
   if (a === 'opensubj') { ui.open = ui.open === b.dataset.code ? null : b.dataset.code; render(); }
@@ -1241,6 +1428,7 @@ document.addEventListener('click', async e => {
   if (a === 'unassign') update(s => { const o = s.offerings.find(x => x.id === id); o.facultyId = null; if (o.setting !== 'Fixed') o.meetings = []; }, 'Remove class');
   if (a === 'lens') { ui.lens = b.dataset.v; ui.ent = null; render(); }
   if (a === 'generate') startGenerate();
+  if (a === 'facform') facultyFormDialog();
   if (a === 'clearsched' && confirm('Clear the days and times of every class, the consultation, research and extension blocks, and offered slots for incoming classes this term? Fixed servicing times and confirmed incoming times are kept. You can undo this.')) update(s => { s.offerings.forEach(o => { if (o.term !== s.term) return; if (o.kind === 'in') { if (o.status !== 'Confirmed') { o.meetings = []; o.status = 'Waiting'; } return; } if (o.setting !== 'Fixed') { o.meetings = []; delete o.lecSplit; } }); s.consult = s.consult.filter(c => c.term !== s.term); }, 'Clear times');
   if (a === 'editmeet') { const ob = S().offerings.find(x => x.id === id); if (ob && ob.kind === 'in') incomingDialog(id); else meetingDialog(id); }
   if (a === 'inedit') incomingDialog(id);

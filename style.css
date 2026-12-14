@@ -19,9 +19,12 @@ html, body { margin: 0; background: var(--bg); color: var(--tx); font: 14px/1.45
 body { min-height: 100vh; }
 a { color: inherit; }
 h1, h2, h3 { margin: 0; font-weight: 600; }
-h1 { font-size: 28px; letter-spacing: -0.01em; }
+h1 { font-size: 36px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
 h2 { font-size: 20px; }
 h3 { font-size: 16px; }
+.panel h3 { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.panel h3.dayh { font-size: 15px; font-weight: 600; }
+#app:focus { outline: none; }
 .num { font-family: Archivo, Inter, sans-serif; font-stretch: 125%; font-weight: 700; font-variant-numeric: tabular-nums; }
 .tab { font-variant-numeric: tabular-nums; }
 .muted { color: var(--tx3); } .sub { color: var(--tx2); } .small { font-size: 12px; }
@@ -44,7 +47,14 @@ main { padding: 24px; max-width: 1600px; margin: 0 auto; }
 .cols { display: flex; gap: 16px; align-items: flex-start; }
 .panel { background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .panel > .ph { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.step { display: inline-flex; width: 22px; height: 22px; border-radius: 11px; background: var(--s3); color: var(--tx2); font-size: 12px; align-items: center; justify-content: center; margin-right: 8px; }
+.step { display: inline-flex; flex: none; width: 28px; height: 28px; border-radius: 14px; background: var(--s3); color: var(--tx2); font-size: 14px; font-weight: 700; align-items: center; justify-content: center; margin-right: 10px; }
+.step.now { background: var(--amber); color: #1a1206; }
+.step.done { background: rgba(166,232,198,0.16); color: var(--ok); }
+.panel h3.steph, .steph { display: flex; align-items: center; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.stepcols { align-items: flex-start; gap: 6px; }
+.stepcols > .panel.now { border-color: rgba(245,165,36,0.35); }
+.steparrow { flex: none; align-self: flex-start; margin-top: 22px; color: var(--tx3); }
+@media (max-width: 1100px) { .steparrow { display: none; } .stepcols { gap: 16px; } }
 .card { background: var(--s2); border: 1px solid var(--line); border-radius: var(--r-card); padding: 14px 16px; }
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 
@@ -89,9 +99,18 @@ table.edit input:focus, table.edit select:focus { border-color: var(--amber); ba
 .chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line2); font-size: 12px; color: var(--tx2); }
 
 .meter { position: relative; height: 8px; border-radius: 4px; background: var(--s3); overflow: visible; }
-.meter > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: #8a6a2a; }
-.meter > i.full { background: #d18b1a; } .meter > i.over { background: var(--amber); } .meter > i.cap { background: var(--redb); }
-.meter > b { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--tx); border-radius: 1px; }
+.meter > .dl { position: absolute; top: 0; bottom: 0; background: rgba(125,170,235,0.38); border-radius: 0 4px 4px 0; }
+.meter.past::after { content: ''; position: absolute; right: -7px; top: -1px; border: 5px solid transparent; border-left: 6px solid var(--redb); }
+.meter > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--tx3); }
+.meter > i.full { background: var(--ok); } .meter > i.over { background: var(--amber); } .meter > i.cap { background: var(--redb); }
+.meter > b { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--tx); border-radius: 1px; }
+.meterkey { display: flex; gap: 16px; flex-wrap: wrap; }
+.meterkey span { display: inline-flex; align-items: center; gap: 6px; }
+.meterkey .k-std { width: 2px; height: 12px; background: var(--tx); border-radius: 1px; }
+.meterkey .k-dl { width: 16px; height: 8px; border-radius: 2px; background: rgba(125,170,235,0.38); }
+.steps { margin: 0; padding-left: 18px; line-height: 1.7; }
+.imp .impline { gap: 8px; align-items: flex-start; flex-wrap: nowrap; padding: 4px 0; }
+.imp .impline input { margin-top: 3px; }
 
 .fac { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1px solid transparent; background: transparent; color: var(--tx); font: inherit; cursor: pointer; }
 .fac:hover { background: rgba(244,241,236,0.03); }
