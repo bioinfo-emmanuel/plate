@@ -274,7 +274,7 @@ function viewSchedule() {
   const f = ui.lens === 'faculty' && facOf(ui.ent);
   const blocks = f ? L.parseBlocks(f.unavailable).concat(s.designations.filter(d => d.facultyId === f.id).flatMap(d => L.parseBlocks(d.office))) : [];
   const cons = f ? s.consult.filter(c => c.facultyId === f.id && c.term === term()) : [];
-  const issues = [];
+  const issues = []; const pr = L.printedSet(s, term()); const lk = o => L.isLocked(s, o, pr) ? ' locked' : '';
   const cols = Array.from({ length: days }, (_, d) => `<div class="col" data-day="${d}" style="height:${y(end)}px">
     <div class="lunchband" style="top:${y(R.lunch.start)}px;height:${y(R.lunch.end) - y(R.lunch.start)}px" title="Lunch window"></div>
     ${blocks.filter(b => b.day === d).map(b => `<div class="blk off" style="top:${y(Math.max(start, b.start))}px;height:${y(Math.min(end, b.end)) - y(Math.max(start, b.start))}px">Unavailable</div>`).join('')}
@@ -282,11 +282,11 @@ function viewSchedule() {
     ${mts.filter(m => m.day === d).map(m => {
       const iss = L.checkMeeting(s, m.o, m, m.i); iss.forEach(x => issues.push({ ...x, o: m.o, m }));
       const [fg] = PILL[(subj(m.o.code) || {}).discipline] || ['#d9cbb4'];
-      if (m.o.kind === 'in') return `<button class="blk inc st-${(m.o.status || 'Waiting').toLowerCase()}" ${m.o.status === 'Confirmed' ? '' : `draggable="true" data-drag="m" data-i="${m.i}"`} data-act="editmeet" data-id="${m.o.id}" style="top:${y(m.start)}px;height:${y(m.end) - y(m.start) - 2}px" title="${esc(m.o.code + ', ' + m.o.provider + ', ' + (m.o.status || '') + ', ' + meetText(m))}"><b>${esc(m.o.code)}</b><span>${esc(m.o.provider)}</span><span>${esc(m.o.status === 'Confirmed' ? 'Confirmed' : 'Offered')}</span></button>`;
+      if (m.o.kind === 'in') return `<button class="blk inc st-${(m.o.status || 'Waiting').toLowerCase()}${lk(m.o)}" ${m.o.status === 'Confirmed' ? '' : `draggable="true" data-drag="m" data-i="${m.i}"`} data-act="editmeet" data-id="${m.o.id}" style="top:${y(m.start)}px;height:${y(m.end) - y(m.start) - 2}px" title="${esc(m.o.code + ', ' + m.o.provider + ', ' + (m.o.status || '') + ', ' + meetText(m))}"><b>${esc(m.o.code)}</b><span>${esc(m.o.provider)}</span><span>${esc(m.o.status === 'Confirmed' ? 'Confirmed' : 'Offered')}</span></button>`;
       const roomTxt = m.room || (m.o.kind === 'svc' ? m.o.college + ' room' : 'No room'), facTxt = facOf(m.o.facultyId) ? facOf(m.o.facultyId).last : 'No faculty';
       const who = ui.lens === 'faculty' ? roomTxt : ui.lens === 'section' ? roomTxt + ' · ' + facTxt : facTxt;
       const fixed = m.o.kind === 'svc' && m.o.setting === 'Fixed';
-      return `<button class="blk ${iss.some(x => x.level === 'error') ? 'bad' : ''}" ${fixed ? '' : `draggable="true" data-drag="m" data-i="${m.i}"`} data-act="editmeet" data-id="${m.o.id}" style="top:${y(m.start)}px;height:${y(m.end) - y(m.start) - 2}px;background:${fg}" title="${esc(m.o.code + ' ' + m.o.label + ', ' + meetText(m) + (fixed ? ', time set by ' + m.o.college : ', drag to move'))}"><b>${esc(m.o.code)}${m.kind === 'lab' ? ' lab' : ''}</b><span>${esc(m.o.label)}</span><span>${esc(who)}</span></button>`;
+      return `<button class="blk ${iss.some(x => x.level === 'error') ? 'bad' : ''}${lk(m.o)}" ${fixed ? '' : `draggable="true" data-drag="m" data-i="${m.i}"`} data-act="editmeet" data-id="${m.o.id}" style="top:${y(m.start)}px;height:${y(m.end) - y(m.start) - 2}px;background:${fg}" title="${esc(m.o.code + ' ' + m.o.label + ', ' + meetText(m) + (fixed ? ', time set by ' + m.o.college : ', drag to move') + (lk(m.o) ? '. Locked: ' + L.lockReason(s, m.o, pr) : ''))}"><b>${esc(m.o.code)}${m.kind === 'lab' ? ' lab' : ''}</b><span>${esc(m.o.label)}</span><span>${esc(who)}</span></button>`;
     }).join('')}</div>`).join('');
   const times = []; for (let t = start; t < end; t += 60) times.push(`<span style="top:${y(t)}px">${L.fmt(t).replace(':00', '')}</span>`);
   const errs = issues.filter(x => x.level === 'error'), warns = issues.filter(x => x.level === 'warn');
@@ -295,7 +295,7 @@ function viewSchedule() {
     <div class="row" style="margin-bottom:16px"><div class="seg" role="group" aria-label="Show schedule by">${[['faculty', 'Faculty'], ['section', 'Section'], ['room', 'Room']].map(([k, l]) => `<button aria-pressed="${ui.lens === k}" data-act="lens" data-v="${k}">${l}</button>`).join('')}</div>
     <select data-act="ent" aria-label="Choose which schedule to show">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === ui.ent ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
     <button class="btn sm" data-act="print">Print this schedule</button>${f ? `<a class="btn sm quiet" href="#print/${f.id}">Faculty program</a>` : ''}
-    <span class="small muted" style="margin-left:auto"><span class="key ok-k"></span> Fits <span class="key warn-k"></span> Fits with a cost <span class="key err-k"></span> Blocked · shown while you drag a class</span></div>
+    <span class="small muted" style="margin-left:auto"><span class="key ok-k"></span> Fits <span class="key warn-k"></span> Fits with a cost <span class="key err-k"></span> Clash, PLATE suggests a fix · shown while you drag a class</span></div>
     <div class="cols"><div style="flex:1;min-width:0"><div class="week" id="week" style="--days:${days};--hour:${px}px"><div class="hd"></div>${L.DAYS.slice(0, days).map(d => `<div class="hd">${d}</div>`).join('')}<div class="times" style="height:${y(end)}px">${times.join('')}</div>${cols}</div></div>
     <aside class="panel" style="width:340px;flex:none">
       ${mineUnplaced.length ? `<h3>Needs times</h3><p class="small muted" style="margin:0">Drag a session onto the week, or click it to set the time by hand.</p>${mineUnplaced.map(o => sessionsLeft(o).map((p, k) => `<button class="btn sm chipdrag" draggable="true" data-drag="new" data-id="${o.id}" data-k="${k}" data-act="editmeet" style="justify-content:flex-start">${esc(o.code)} ${esc(o.label)} · ${p.kind === 'lab' ? 'lab' : 'lecture'} ${p.mins / 60} hrs</button>`).join('')).join('')}` : ''}
@@ -333,22 +333,24 @@ function scheduleDragOver(e) {
   const c = e.target.closest('.slot'); if (!c || !ui.drag) return;
   const hit = ui.drag.map.find(x => x.day === +c.dataset.day && x.start === +c.dataset.start);
   document.querySelectorAll('#week .ghost').forEach(g => g.hidden = true);
-  if (!hit || hit.level === 'error') { e.dataTransfer.dropEffect = 'none'; return; }
+  if (!hit) { e.dataTransfer.dropEffect = 'none'; return; }
   e.preventDefault(); e.dataTransfer.dropEffect = 'move';
-  const g = c.parentElement.querySelector('.ghost'); g.hidden = false; g.style.top = c.style.top; g.className = 'ghost lv-' + hit.level; g.textContent = L.fmt(hit.start) + (hit.reason ? ' · ' + hit.reason : '');
+  const g = c.parentElement.querySelector('.ghost'); g.hidden = false; g.style.top = c.style.top; g.className = 'ghost lv-' + hit.level; g.textContent = L.fmt(hit.start) + (hit.level === 'error' ? ' · Clash: ' + hit.reason + '. Drop to see fixes' : hit.reason ? ' · ' + hit.reason : '');
 }
 function scheduleDrop(e) {
   const c = e.target.closest('.slot'); const d = ui.drag; if (!c || !d) return; e.preventDefault();
-  const hit = d.map.find(x => x.day === +c.dataset.day && x.start === +c.dataset.start); if (!hit || hit.level === 'error') return;
+  const hit = d.map.find(x => x.day === +c.dataset.day && x.start === +c.dataset.start); if (!hit) return;
   const m = { kind: d.kind, day: hit.day, start: hit.start, end: hit.start + d.mins, room: hit.room || '' };
   const oid = d.o.id, idx = d.idx; endScheduleDrag();
+  if (hit.level === 'error') return conflictDialog(oid, (d.o.meetings || []).filter((_, k) => k !== idx), m);
   update(s => { const o = s.offerings.find(x => x.id === oid); if (idx >= 0) o.meetings[idx] = m; else (o.meetings = o.meetings || []).push(m); }, 'Move class');
   toast(d.o.code + ' ' + d.o.label + ' set to ' + meetText(m) + (m.room ? ', ' + m.room : ''));
 }
 function meetingDialog(id) {
   const o = S().offerings.find(x => x.id === id); if (!o) return;
   const draft = JSON.parse(JSON.stringify(o.meetings || []));
-  const rooms = S().rooms.map(r => r.code);
+  const rooms = S().rooms.map(r => r.code); let lockDraft = !!o.locked;
+  const autoLock = (() => { const r = L.lockReason(S(), { ...o, locked: false }); return r; })();
   const draw = () => {
     const probe = { ...o, meetings: draft };
     const shadow = { ...S(), offerings: S().offerings.map(x => x.id === o.id ? probe : x) };
@@ -360,17 +362,19 @@ function meetingDialog(id) {
         <td><select data-m="${i}" data-k="day">${L.DAYS.map((d, j) => `<option value="${j}" ${j === m.day ? 'selected' : ''}>${d}</option>`).join('')}</select></td>
         <td><select data-m="${i}" data-k="start">${timeOpts(m.start)}</select></td><td><select data-m="${i}" data-k="end">${timeOpts(m.end, 450, 1200)}</select></td>
         <td>${o.kind === 'own' ? `<select data-m="${i}" data-k="room"><option value="">No room</option>${rooms.map(r => `<option ${r === m.room ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : '<span class="muted small">Receiving college</span>'}</td>
-        <td><button type="button" class="btn quiet sm danger" data-mdel="${i}">Remove</button></td></tr>${iss.length ? `<tr><td colspan="6"><ul class="issues">${iss.map(x => `<li class="${x.level === 'error' ? 'err' : 'warn'}">${esc(x.text)}</li>`).join('')}</ul></td></tr>` : ''}`;
+        <td><button type="button" class="btn quiet sm danger" data-mdel="${i}">Remove</button></td></tr>${iss.length ? `<tr><td colspan="6"><ul class="issues">${iss.map(x => `<li class="${x.level === 'error' ? 'err' : 'warn'}">${esc(x.text)}</li>`).join('')}</ul>${iss.some(x => x.level === 'error' && CLASH_TXT.test(x.text)) ? `<button type="button" class="btn sm" data-mfix="${i}">Suggest a fix</button>` : ''}</td></tr>` : ''}`;
       }).join('')}</tbody></table>
       <div class="row"><button type="button" class="btn sm" data-madd>Add session</button><button type="button" class="btn sm quiet" data-mauto>Let PLATE place it</button>
       ${(+(subj(o.code) || {}).lec || 0) >= 2 ? `<button type="button" class="btn sm quiet" data-msplit>${L.isSplit(subj(o.code), o) ? 'Join lecture into one straight session' : `Split lecture into two ${(+(subj(o.code) || {}).lec) / 2}-hour sessions`}</button>` : ''}</div>
+      <label class="row small lockrow"><input type="checkbox" data-mlock ${lockDraft || autoLock ? 'checked' : ''} ${autoLock ? 'disabled' : ''}> <span>Lock this class. Generate and suggested fixes leave it where it is.${autoLock ? ` <span class="muted">Locked automatically: ${esc(autoLock[0].toLowerCase() + autoLock.slice(1))}.</span>` : ''}</span></label>
       <div class="row" style="justify-content:flex-end"><button class="btn quiet" value="cancel">Cancel</button><button class="btn main" value="save">Save</button></div></form>`;
   };
   draw();
-  dlg.onchange = e => { const t = e.target; if (t.dataset.m == null) return; const m = draft[+t.dataset.m]; const k = t.dataset.k; m[k] = k === 'room' || k === 'kind' ? t.value : +t.value; if (k === 'start' && m.end <= m.start) m.end = m.start + 90; draw(); };
+  dlg.onchange = e => { const t = e.target; if (t.dataset.mlock != null) { lockDraft = t.checked; return; } if (t.dataset.m == null) return; const m = draft[+t.dataset.m]; const k = t.dataset.k; m[k] = k === 'room' || k === 'kind' ? t.value : +t.value; if (k === 'start' && m.end <= m.start) m.end = m.start + 90; draw(); };
   dlg.onclick = e => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.mdel != null) { draft.splice(+t.dataset.mdel, 1); draw(); }
+    if (t.dataset.mfix != null) { const k = +t.dataset.mfix; const m = draft[k]; const base = draft.filter((_, j) => j !== k); dlg.onchange = dlg.onclick = dlg.onclose = null; if (splitBefore == null) delete o.lecSplit; else o.lecSplit = splitBefore; dlg.close(); return conflictDialog(o.id, base, m); }
     if (t.dataset.madd != null) { draft.push({ kind: 'lec', day: 0, start: 420, end: 510, room: '' }); draw(); }
     if (t.dataset.msplit != null) {
       const lecH = +(subj(o.code) || {}).lec || 0; const lecs = draft.filter(m => m.kind === 'lec'); const first = lecs.sort((x, y) => x.day - y.day || x.start - y.start)[0];
@@ -389,8 +393,159 @@ function meetingDialog(id) {
     }
   };
   const splitBefore = o.lecSplit;
-  dlg.onclose = () => { const now = o.lecSplit; if (splitBefore == null) delete o.lecSplit; else o.lecSplit = splitBefore; if (dlg.returnValue === 'save') update(() => { o.meetings = draft; if (now == null) delete o.lecSplit; else o.lecSplit = now; }, now !== splitBefore ? (now ? 'Split lecture' : 'Join lecture') : 'Change times'); dlg.onchange = dlg.onclick = dlg.onclose = null; };
+  dlg.onclose = () => { const now = o.lecSplit; if (splitBefore == null) delete o.lecSplit; else o.lecSplit = splitBefore; if (dlg.returnValue === 'save') update(() => { o.meetings = draft; if (now == null) delete o.lecSplit; else o.lecSplit = now; if (lockDraft) o.locked = true; else delete o.locked; }, now !== splitBefore ? (now ? 'Split lecture' : 'Join lecture') : 'Change times'); dlg.onchange = dlg.onclick = dlg.onclose = null; };
   dlg.showModal();
+}
+
+// ---------- Generate: choice, progress overlay, three options ----------
+const CLASH_TXT = /same faculty\)|for the same section|^Room .* is taken/;
+const STYLES = [['balanced', 'Balanced', 'Spreads each section\'s classes across the week.'], ['compact', 'Compact', 'Fewer days on campus and fewer long gaps between classes.'], ['mornings', 'Mornings first', 'Places classes as early in the day as the rules allow.']];
+const secName = k => k.startsWith('own:') ? ((S().sections.find(x => 'own:' + x.id === k) || {}).name || k.slice(4)) : k.slice(4).replace(':', ' ');
+const clone = x => JSON.parse(JSON.stringify(x));
+function startGenerate() {
+  const s = S(), T = term(), pr = L.printedSet(s, T);
+  const offs = s.offerings.filter(o => o.term === T && (o.meetings || []).length);
+  const free = offs.filter(o => o.kind !== 'in' && !L.isLocked(s, o, pr)).length, locked = offs.filter(o => o.kind !== 'in' && L.isLocked(s, o, pr)).length, held = offs.filter(o => o.kind === 'in').length;
+  if (!free) return runGenerate('rebuild');
+  dlg.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:14px"><div><h2>Generate schedule</h2><p class="sub small" style="margin:4px 0 0">${free} ${free === 1 ? 'class already has' : 'classes already have'} times.${locked ? ` ${locked} locked ${locked === 1 ? 'class stays' : 'classes stay'} where ${locked === 1 ? 'it is' : 'they are'} in every case.` : ''}${held ? ` Incoming slots already offered to other units (${held}) are kept.` : ''}</p></div>
+    ${[['new', 'Place new classes only', 'Classes that already have times do not move.'], ['moves', 'Allow small moves', 'If a new class fits nowhere, PLATE may move one unlocked class out of its way. Every move is listed before you accept.'], ['rebuild', 'Rebuild everything not locked', 'Clears the times of unlocked classes and builds the week again.']].map(([v, t, d], k) => `<label class="gchoice"><input type="radio" name="gm" value="${v}" ${k === 0 ? 'checked' : ''}><span><b>${t}</b><span class="small muted">${d}</span></span></label>`).join('')}
+    <div class="row" style="justify-content:flex-end"><button class="btn quiet" value="cancel">Cancel</button><button class="btn main" value="go">Generate</button></div></form>`;
+  dlg.onclose = () => { const v = (dlg.querySelector('input[name=gm]:checked') || {}).value; dlg.onclose = null; if (dlg.returnValue === 'go' && v) runGenerate(v); };
+  dlg.returnValue = ''; dlg.showModal();
+}
+function runGenerate(mode) {
+  const ov = document.createElement('div'); ov.className = 'genov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Generating schedules');
+  ov.innerHTML = `<div class="gvin"><div class="gvhead"><div><h2>Generating schedules</h2><p>${esc(term())} · ${mode === 'new' ? 'New classes only' : mode === 'moves' ? 'New classes, small moves allowed' : 'Rebuilding everything not locked'}</p></div><button class="gvbtn" data-gv="skip">Skip</button></div>
+    <div class="gvgroups"></div><div class="gvbar"><i></i></div><div class="gvmsg" aria-live="polite">Starting</div><div class="gvopts"></div></div>`;
+  document.body.append(ov); document.body.classList.add('noscroll');
+  const timers = []; let ready = null, finished = false;
+  const close = () => { timers.forEach(clearTimeout); ov.remove(); document.body.classList.remove('noscroll'); document.removeEventListener('keydown', onKey); };
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); finished ? close() : skip(); } };
+  document.addEventListener('keydown', onKey);
+  const skip = () => { if (!ready || finished) return; timers.forEach(clearTimeout); ov.querySelectorAll('.gb').forEach(b => b.classList.add('on')); ov.querySelectorAll('.gvst').forEach(x => { x.textContent = 'Done'; x.classList.add('done'); }); finish(); };
+  const finish = () => { finished = true; ov.querySelector('[data-gv=skip]').hidden = true; showOptions(ov, ready, mode, close); };
+  ov.addEventListener('click', e => { const b = e.target.closest('[data-gv]'); if (b && b.dataset.gv === 'skip') skip(); });
+  setTimeout(() => {
+    const base = S(), T = term();
+    ready = STYLES.map(([style, name, note]) => {
+      const st = clone({ ...base, vault: null, students: [], records: [] });
+      if (mode === 'rebuild') L.clearUnlocked(st, T);
+      const r = mode === 'moves' ? L.generateWithMoves(st, T, style) : L.generate(st, T, style);
+      const missed = [...new Set(L.placeBlocks(st, T).map(x => x.f.last))]; const inc = L.holdIncoming(st, T);
+      return { style, name, note, st, r, missed, inc, score: L.termScore(st, T, base) };
+    });
+    animateGenerate(ov, ready[0].st, timers, finish);
+  }, 80);
+}
+// Rooms, faculty and students: one small week per room, faculty member and section, filled in as PLATE works.
+function animateGenerate(ov, st, timers, done) {
+  const T = st.term, all = L.allMeetings(st, T), cons = (st.consult || []).filter(c => c.term === T);
+  const usedFac = new Set(all.map(m => m.o.facultyId).filter(Boolean));
+  const groups = [
+    ['Rooms', st.rooms.map(r => [r.code, all.filter(m => m.room === r.code)])],
+    ['Faculty', st.faculty.filter(f => usedFac.has(f.id)).map(f => [f.last, all.filter(m => m.o.facultyId === f.id).concat(cons.filter(c => c.facultyId === f.id).map(c => ({ ...c, cons: true })))])],
+    ['Students', [...new Set(all.map(m => L.sectionKey(m.o)))].sort().map(k => [secName(k), all.filter(m => L.sectionKey(m.o) === k)])],
+  ];
+  const per = Math.max(4, Math.floor((Math.min(window.innerWidth, 1600) - 96) / 138));
+  const host = ov.querySelector('.gvgroups'); const blocksBy = [];
+  groups.forEach(([name, tiles], gi) => {
+    const shown = tiles.slice(0, per); const more = tiles.length - shown.length;
+    const g = document.createElement('section'); g.className = 'gvgroup';
+    g.innerHTML = `<div class="gvgh"><b>${name}</b><span class="small">${tiles.length}${more ? ` · showing ${shown.length}` : ''}</span><span class="gvst">Waiting</span></div><div class="gvtiles" style="--n:${per}"></div>`;
+    const row = g.querySelector('.gvtiles'); const mine = [];
+    shown.forEach(([label, ms]) => {
+      const t = document.createElement('div'); t.className = 'gvtile';
+      t.innerHTML = `<div class="gvweek"><span class="gvlunch"></span>${ms.map(m => `<span class="gb ${m.cons ? 'k-blk' : m.o.kind === 'in' ? 'k-in' : m.kind === 'lab' ? 'k-lab' : 'k-lec'}" style="left:calc(${m.day} * 100% / 6 + 1px);width:calc(100% / 6 - 2px);top:${(m.start - 420) / 660 * 100}%;height:${(m.end - m.start) / 660 * 100}%"></span>`).join('')}</div><div class="gvlabel">${esc(label)}</div>`;
+      row.append(t); mine.push(...t.querySelectorAll('.gb'));
+    });
+    host.append(g); blocksBy.push(mine.sort(() => Math.random() - 0.5));
+  });
+  const msg = ov.querySelector('.gvmsg'), bar = ov.querySelector('.gvbar i');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { bar.style.width = '100%'; return done(); }
+  const span = 2600, starts = [0, 250, 500];
+  blocksBy.forEach((list, gi) => {
+    const stEl = ov.querySelectorAll('.gvst')[gi];
+    timers.push(setTimeout(() => { stEl.textContent = 'Creating…'; stEl.classList.add('now'); }, starts[gi]));
+    list.forEach((b, j) => timers.push(setTimeout(() => b.classList.add('on'), starts[gi] + j * span / Math.max(1, list.length))));
+    timers.push(setTimeout(() => { stEl.textContent = 'Done'; stEl.classList.add('done'); }, starts[gi] + span + 150));
+  });
+  [[0, 'Placing classes'], [900, 'Adding research, extension and consultation time'], [1700, 'Holding slots for incoming classes'], [2400, 'Checking rooms, faculty and student conflicts'], [3200, 'Comparing three options']].forEach(([t, m], k) => timers.push(setTimeout(() => { msg.textContent = m; bar.style.width = (k + 1) * 18 + '%'; }, t)));
+  timers.push(setTimeout(done, 3900));
+}
+// How busy each half hour of the week is across the department, for a small picture of each option.
+function heatWeek(st) {
+  const cells = Array.from({ length: 6 * 22 }, () => 0);
+  for (const m of L.allMeetings(st, st.term)) for (let t = m.start; t < m.end; t += 30) { const r = Math.floor((t - 420) / 30); if (r >= 0 && r < 22) cells[m.day * 22 + r]++; }
+  const mx = Math.max(1, ...cells);
+  return `<div class="heat" aria-hidden="true">${cells.map((c, i) => `<i style="grid-column:${Math.floor(i / 22) + 1};grid-row:${i % 22 + 1};opacity:${c ? 0.18 + 0.82 * c / mx : 0}"></i>`).join('')}</div>`;
+}
+function showOptions(ov, vs, mode, close) {
+  const bar = ov.querySelector('.gvbar i'); bar.style.width = '100%';
+  ov.querySelector('.gvmsg').textContent = 'Rooms, faculty and student schedules created. Choose one of three options.';
+  ov.querySelector('.gvgroups').classList.add('dim');
+  const best = (k, low) => { const v = vs.map(x => x.score[k]); if (v.every(x => x === v[0])) return NaN; return low ? Math.min(...v) : Math.max(...v); };
+  const facName = id => (facOf(id) || {}).last || '';
+  const card = (v, i) => { const sc = v.score; const mv = (v.r.moved || []);
+    const li = (txt, good) => `<li${good ? ' class="best"' : ''}>${txt}</li>`;
+    return `<article class="gvcard" style="animation-delay:${i * 0.12}s"><div class="gvch"><h3>${v.name}</h3><p>${v.note}</p></div>${heatWeek(v.st)}
+      <ul class="gvfig">${li(`${sc.sessions} sessions placed`)}${v.r.failed.length ? `<li class="warnline">${v.r.failed.length} ${v.r.failed.length === 1 ? 'class needs' : 'classes need'} placing by hand</li>` : li('Every class placed')}
+      ${li(`Latest end ${sc.latest ? L.fmt(sc.latest) : '—'}`, sc.latest === best('latest', true))}${li(`${sc.gaps} long ${sc.gaps === 1 ? 'gap' : 'gaps'} (over 1 hour) in section days`, sc.gaps === best('gaps', true))}
+      ${li(`${sc.morning}% of sessions before noon`, sc.morning === best('morning'))}${li(`${sc.campusDays} days on campus per section, on average`, sc.campusDays === best('campusDays', true))}
+      ${mode !== 'rebuild' ? li(sc.moved ? `${sc.moved} timed ${sc.moved === 1 ? 'class moves' : 'classes move'}` : 'No timed class moves') : sc.moved ? li(`${sc.moved} ${sc.moved === 1 ? 'class differs' : 'classes differ'} from now`, sc.moved === best('moved', true)) : ''}
+      ${v.missed.length ? `<li class="warnline">No room for research, extension or consultation time: ${esc(v.missed.join(', '))}</li>` : ''}
+      ${v.inc.failed.length ? `<li class="warnline">No slot for ${v.inc.failed.length} incoming ${v.inc.failed.length === 1 ? 'class' : 'classes'}</li>` : ''}</ul>
+      ${mv.length ? `<details class="gvmoves"><summary>${mv.length} ${mv.length === 1 ? 'move' : 'moves'} to make room</summary><ul>${mv.map(u => `<li>${esc(u.o.code + ' ' + u.o.label)} (${esc(facName(u.o.facultyId))}): ${esc(meetText(u.from))} → ${esc(meetText(u.to))}${u.to.room ? ', ' + esc(u.to.room) : ''}</li>`).join('')}</ul></details>` : ''}
+      <button class="gvbtn main" data-use="${i}">Use this one</button></article>`; };
+  const o = ov.querySelector('.gvopts');
+  if (mode !== 'rebuild' && vs.every(v => !v.r.placed && !v.inc.held.length && !(v.r.moved || []).length)) {
+    ov.querySelector('.gvmsg').textContent = vs[0].r.failed.length ? `${vs[0].r.failed.length} ${vs[0].r.failed.length === 1 ? 'class' : 'classes'} could not be placed without moving others: ${vs[0].r.failed.map(x => x.code + ' ' + x.label).join(', ')}.` : 'Every class already has times. Nothing new to place.';
+    o.innerHTML = `<p class="gvnote">To compare different arrangements of the whole week, rebuild everything that is not locked.${vs[0].r.failed.length && mode === 'new' ? ' Or allow small moves.' : ''}</p><div class="gvfoot" style="justify-content:flex-start">${vs[0].r.failed.length && mode === 'new' ? '<button class="gvbtn main" data-again="moves">Allow small moves</button>' : ''}<button class="gvbtn ${vs[0].r.failed.length && mode === 'new' ? '' : 'main'}" data-again="rebuild">Rebuild everything not locked</button><button class="gvbtn" data-gvc>Close</button></div>`;
+    o.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.gvc != null) close(); if (b.dataset.again) { close(); runGenerate(b.dataset.again); } };
+    o.querySelector('button').focus(); return;
+  }
+  o.innerHTML = `<div class="gvcards">${vs.map(card).join('')}</div><div class="gvfoot"><button class="gvbtn" data-gvs>Save all three as scenarios</button><button class="gvbtn" data-gvc>Close without changes</button></div>`;
+  o.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.gvc != null) close();
+    if (b.dataset.gvs != null) { const at = new Date(); update(st => vs.forEach(v => st.scenarios.push({ id: uid(), term: st.term, name: 'Generate option: ' + v.name + ', ' + at.toLocaleString('en-PH'), at: at.toISOString(), offerings: clone(v.st.offerings.filter(x => x.term === st.term)), consult: clone(v.st.consult.filter(c => c.term === st.term)) })), 'Save generate options'); b.disabled = true; b.textContent = 'Saved to Scenarios'; }
+    if (b.dataset.use != null) {
+      const v = vs[+b.dataset.use];
+      update(st => { const T = st.term; const had = st.offerings.some(x => x.term === T && (x.meetings || []).length);
+        if (had) st.scenarios.push({ id: uid(), term: T, name: 'Before Generate, ' + new Date().toLocaleString('en-PH'), at: new Date().toISOString(), offerings: clone(st.offerings.filter(x => x.term === T)), consult: clone(st.consult.filter(c => c.term === T)) });
+        st.offerings = st.offerings.filter(x => x.term !== T).concat(clone(v.st.offerings.filter(x => x.term === T)));
+        st.consult = st.consult.filter(c => c.term !== T).concat(clone(v.st.consult.filter(c => c.term === T))); }, 'Generate schedule: ' + v.name);
+      close();
+      const r = v.r;
+      toast(`${v.name} timetable in use. Placed ${r.placed} ${r.placed === 1 ? 'class' : 'classes'}` + (r.moved && r.moved.length ? `, moved ${r.moved.length} to make room` : '') + (r.split.length ? `. Split the lecture of ${r.split.map(x => x.code + ' ' + x.label).join(', ')} so it fits` : '') + (r.failed.length ? `. ${r.failed.length} need placing by hand: ${r.failed.map(x => x.code + ' ' + x.label).join(', ')}` : '') + (v.missed.length ? `. No room for research, extension or consultation time: ${v.missed.join(', ')}` : '') + (v.inc.failed.length ? `. No slot for ${v.inc.failed.length} incoming classes` : '') + '. The previous times are saved under Scenarios.');
+    }
+  };
+  ov.querySelector('[data-use]').focus();
+}
+
+// ---------- Conflict on a manual move: what clashes, and fixes ----------
+function conflictDialog(oid, base, m) {
+  const s = S(); const o = s.offerings.find(x => x.id === oid); if (!o) return;
+  const res = L.suggestFixes(s, oid, base, m);
+  const fac = id => (facOf(id) || {}).last || 'No faculty';
+  const off = id => s.offerings.find(x => x.id === id) || {};
+  const where = mm => meetText(mm) + (mm.room ? ', ' + mm.room : '');
+  const conflictLine = c => c.why.map(w => w === 'room' ? `<b>Room:</b> ${esc(c.room)} is already used by ${esc(c.code + ' ' + c.label)} (${esc(fac(c.facultyId))}), ${esc(meetText(c.when))}`
+    : w === 'students' ? `<b>Students:</b> ${esc(secName(c.section))} already has ${esc(c.code)} at this time (${esc(meetText(c.when))})`
+    : `<b>Faculty:</b> ${esc(fac(c.facultyId))} is already teaching ${esc(c.code + ' ' + c.label)} then (${esc(meetText(c.when))})`).join('<br>') + (c.lock ? `<div class="small muted">Locked (${esc(c.lock[0].toLowerCase() + c.lock.slice(1))}), so PLATE will not move it.</div>` : '');
+  const people = f => { const ids = [oid].concat((f.moves || []).map(x => x.oid)); const names = new Set(); ids.forEach(id => { const x = off(id); if (x.facultyId) names.add(fac(x.facultyId)); names.add(secName(L.sectionKey(x))); }); return [...names]; };
+  const title = f => f.kind === 'others' ? (f.moves.length > 1 ? 'Move the other classes' : 'Move the other class') : f.kind === 'room' ? 'Keep this time, use ' + f.self.room : f.kind === 'block' ? 'Move the ' + (f.blocks || []).map(b => L.blockKind(b).toLowerCase()).filter((x, i, a) => a.indexOf(x) === i).join(' and ') + ' time' : f.kind === 'chain' ? 'Two moves' : 'Put it at ' + where(f.self) + ' instead';
+  const lines = f => (f.moves || []).map(u => `${esc(off(u.oid).code + ' ' + off(u.oid).label)}: ${esc(where(u.from))} → ${esc(where(u.to))}`).concat((f.blocks || []).map(b => `${esc(L.blockKind(b))} time moves to ${esc(meetText(b))}`)).concat(f.kind === 'slot' && f.level === 'warn' && f.reason ? [esc(f.reason)] : []).concat(f.kind !== 'slot' ? [`${esc(o.code + ' ' + o.label)}: ${esc(where(f.self))}`] : []);
+  dlg.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:14px"><div><h2>${res.conflicts.length ? 'This move causes a clash' : 'This move breaks a rule'}</h2><p class="sub small" style="margin:4px 0 0">${esc(o.code + ' ' + o.label)} (${esc(fac(o.facultyId))}) to ${esc(where(m))}</p></div>
+    <ul class="issues">${res.conflicts.map(c => `<li class="err">${conflictLine(c)}</li>`).join('')}${res.rules.map(t => `<li class="err">${esc(t)}</li>`).join('')}</ul>
+    <div><h3 style="margin:0 0 8px">Suggested fixes</h3>${res.fixes.length ? res.fixes.map((f, k) => `<div class="fixrow"><div style="flex:1;min-width:0"><b>${esc(title(f))}</b><ul class="small">${lines(f).map(l => `<li>${l}</li>`).join('')}</ul><div class="small muted">Programs that change: ${esc(people(f).join(', '))}</div>${f.remaining.length ? `<div class="small warn">Still to resolve by hand: ${esc(f.remaining.join('; '))}</div>` : ''}</div><button type="button" class="btn sm ${k === 0 ? 'main' : ''}" data-fix="${k}">Apply</button></div>`).join('') : '<p class="small muted" style="margin:0">No fix keeps every rule. Choose another time, or place it and resolve the clash later.</p>'}</div>
+    <div class="row" style="justify-content:flex-end"><button class="btn quiet" value="cancel">Cancel</button><button class="btn" value="keep">${res.conflicts.length ? 'Place it and keep the clash' : 'Place it anyway'}</button></div></form>`;
+  const apply = (self, after = {}, consult = null, label = 'Move class') => update(st => { const me = st.offerings.find(x => x.id === oid); me.meetings = base.map(x => ({ ...x })).concat([{ ...self }]);
+    Object.entries(after).forEach(([id, ms]) => { const x = st.offerings.find(z => z.id === id); if (x) x.meetings = clone(ms); });
+    if (consult) st.consult = st.consult.filter(c => c.term !== st.term).concat(clone(consult)); }, label);
+  dlg.onclick = e => { const b = e.target.closest('[data-fix]'); if (!b) return; const f = res.fixes[+b.dataset.fix]; dlg.onclick = dlg.onclose = null; dlg.close();
+    apply(f.self, f.after, f.consult, 'Move class and fix clash'); toast('Applied: ' + title(f)); };
+  dlg.onclose = () => { dlg.onclick = dlg.onclose = null; if (dlg.returnValue === 'keep') { apply(m, {}, null, 'Move class, clash kept'); toast(o.code + ' ' + o.label + ' placed at ' + where(m) + '. The problem is listed under Checks.'); } };
+  dlg.returnValue = ''; dlg.showModal();
 }
 
 // ---------- Servicing ----------
@@ -1085,8 +1240,7 @@ document.addEventListener('click', async e => {
   }
   if (a === 'unassign') update(s => { const o = s.offerings.find(x => x.id === id); o.facultyId = null; if (o.setting !== 'Fixed') o.meetings = []; }, 'Remove class');
   if (a === 'lens') { ui.lens = b.dataset.v; ui.ent = null; render(); }
-  if (a === 'generate') { let res, missed, inc; update(s => { res = L.generate(s, s.term); missed = [...new Set(L.placeBlocks(s, s.term).map(x => x.f))]; inc = L.holdIncoming(s, s.term); }, 'Generate schedule');
-    toast(`Placed ${res.placed} ${res.placed === 1 ? 'class' : 'classes'}` + (res.split.length ? `. Split the lecture of ${res.split.map(o => o.code + ' ' + o.label).join(', ')} so it fits` : '') + (res.failed.length ? `. ${res.failed.length} need placing by hand: ${res.failed.map(o => o.code + ' ' + o.label).join(', ')}` : '') + (missed.length ? `. No room for consultation, research or extension time: ${missed.map(f => f.last).join(', ')}` : '. Consultation, research and extension time set') + (inc.held.length ? `. Held ${inc.held.length} slots to offer other units` : '') + (inc.failed.length ? `. No slot for ${inc.failed.length} incoming classes` : '')); }
+  if (a === 'generate') startGenerate();
   if (a === 'clearsched' && confirm('Clear the days and times of every class, the consultation, research and extension blocks, and offered slots for incoming classes this term? Fixed servicing times and confirmed incoming times are kept. You can undo this.')) update(s => { s.offerings.forEach(o => { if (o.term !== s.term) return; if (o.kind === 'in') { if (o.status !== 'Confirmed') { o.meetings = []; o.status = 'Waiting'; } return; } if (o.setting !== 'Fixed') { o.meetings = []; delete o.lecSplit; } }); s.consult = s.consult.filter(c => c.term !== s.term); }, 'Clear times');
   if (a === 'editmeet') { const ob = S().offerings.find(x => x.id === id); if (ob && ob.kind === 'in') incomingDialog(id); else meetingDialog(id); }
   if (a === 'inedit') incomingDialog(id);

@@ -196,7 +196,8 @@ export function offeringIssues(state, o) {
 
 // Greedy generator: places the sessions of every assigned class that has none, most constrained first.
 // shortcut: greedy, no backtracking; a class it cannot fit is reported for manual placement.
-export function generate(state, term) {
+// style: 'balanced' (default), 'compact' (fewer days on campus, fewer long gaps) or 'mornings' (as early as the rules allow).
+export function generate(state, term, style = 'balanced') {
   const R = rules(state.settings); const subj = bySubject(state);
   const left = o => sessionsMissing(subj[o.code], o);
   const todo = state.offerings.filter(o => o.term === term && o.kind !== 'in' && o.facultyId && subj[o.code] && (o.setting === 'Fixed' ? !(o.meetings || []).length : left(o).length));
@@ -211,7 +212,7 @@ export function generate(state, term) {
       continue;
     }
     const before = (o.meetings || []).slice();
-    const attempt = () => { o.meetings = before.slice(); for (const sess of left(o)) { const best = bestSlot(state, o, sess, R); if (!best) return false; o.meetings.push(best); } return true; };
+    const attempt = () => { o.meetings = before.slice(); for (const sess of left(o)) { const best = bestSlot(state, o, sess, R, style); if (!best) return false; o.meetings.push(best); } return true; };
     let ok = attempt();
     // a straight lecture that fits nowhere is split into halves, only when that makes it fit
     if (!ok && !isSplit(s, o) && (+s.lec || 0) >= 2 && !before.some(m => m.kind === 'lec')) { const was = o.lecSplit; o.lecSplit = true; ok = attempt(); if (ok) splitNow.push(o); else if (was == null) delete o.lecSplit; else o.lecSplit = was; }
@@ -219,15 +220,17 @@ export function generate(state, term) {
   }
   return { placed: todo.length - failed.length, failed, split: splitNow };
 }
-function bestSlot(state, o, sess, R) {
-  const f = state.faculty.find(x => x.id === o.facultyId); const lim = limits(state, f);
+function bestSlot(state, o, sess, R, style = 'balanced', preferRoom = '') {
+  const f = state.faculty.find(x => x.id === o.facultyId); if (!f) return null; const lim = limits(state, f);
+  const sec = style === 'compact' ? allMeetings(state, o.term).filter(x => x.o.id !== o.id && sectionKey(x.o) === sectionKey(o)).concat((o.meetings || []).map(m => ({ ...m }))) : [];
   const within = o.kind === 'svc' && o.setting === 'Within';
   let days = [0, 1, 2, 3, 4].concat(R.saturday ? [5] : []);
   if (within && o.days) days = parseDays(o.days);
   const lo = within && o.start ? Math.max(R.first, toMin(o.start)) : R.first;
   const hardEnd = isCOS(f) && !f.latestEnd ? R.end.cosLate : lim.latest;
   const hi = within && o.end ? Math.min(hardEnd, toMin(o.end)) : hardEnd;
-  const rooms = o.kind === 'own' ? roomOrder(state, o, sess, true) : ['']; // Generate never uses rooms the faculty member avoids
+  let rooms = o.kind === 'own' ? roomOrder(state, o, sess, true) : ['']; // Generate never uses rooms the faculty member avoids
+  if (preferRoom && rooms.includes(preferRoom)) rooms = [preferRoom].concat(rooms.filter(r => r !== preferRoom));
   let best = null, bestScore = Infinity;
   for (const day of days) for (let start = lo; start + sess.mins <= hi; start += R.step) {
     const m0 = { kind: sess.kind, day, start, end: start + sess.mins };
@@ -242,6 +245,12 @@ function bestSlot(state, o, sess, R) {
     if (day === 5) score += 60;
     score += prefPenalty(state, f, o.term, day, start);
     score += (start - R.first) / 60; // earlier is slightly better
+    if (style === 'mornings') score += (start - R.first) / 60 * 5 + (m0.end > 720 ? 8 : 0);
+    if (style === 'compact') {
+      const same = sec.filter(x => x.day === day);
+      if (!same.length) score += 18; // one more day on campus for the section
+      else { const gap = Math.min(...same.map(x => x.end <= start ? start - x.end : x.start >= m0.end ? x.start - m0.end : 0)); score += gap / 30 * 3 - (gap === 0 ? 6 : 0); }
+    }
     if (score >= bestScore) continue;
     for (let ri = 0; ri < rooms.length; ri++) {
       const m = { ...m0, room: rooms[ri] };
@@ -504,4 +513,155 @@ export function holdIncoming(state, term) {
     if (best) { o.meetings = [best]; o.status = 'Offered'; held.push(o); } else failed.push(o);
   }
   return { held, failed };
+}
+
+// ---------- Locks, generate options and suggested fixes ----------
+// Classes that Generate and suggested fixes leave where they are: locked by hand, times set by the receiving
+// college, incoming times already offered or confirmed, and classes on a program printed and unchanged since.
+export function printedSet(state, term) {
+  const log = (state.printLog || {})[term] || {};
+  return new Set(Object.keys(log).filter(fid => log[fid] && log[fid].hash && log[fid].hash === programHash(state, fid, term)));
+}
+export function lockReason(state, o, printed) {
+  if (o.locked) return 'Locked by hand';
+  if (o.kind === 'svc' && o.setting === 'Fixed') return 'Time set by ' + o.college;
+  if (o.kind === 'in' && (o.meetings || []).length && (o.status === 'Confirmed' || o.status === 'Offered')) return (o.status === 'Confirmed' ? 'Confirmed by ' : 'Already offered to ') + o.provider;
+  if (o.facultyId && (o.meetings || []).length && (printed || printedSet(state, o.term)).has(o.facultyId)) return 'On a printed program';
+  return '';
+}
+export const isLocked = (state, o, printed) => !!lockReason(state, o, printed);
+// Rebuild: clear the times of every class that is not locked, and the research, extension and consultation
+// blocks of faculty whose programs are not printed.
+export function clearUnlocked(state, term) {
+  const pr = printedSet(state, term);
+  for (const o of state.offerings) if (o.term === term && !isLocked(state, o, pr)) { o.meetings = []; if (o.kind === 'in') o.status = 'Waiting'; }
+  state.consult = (state.consult || []).filter(c => c.term !== term || pr.has(c.facultyId));
+}
+const CLASH = /same faculty\)|for the same section|^Room .* is taken/;
+// Other classes that meeting m (of offering o) runs into: same room, same section (students) or same faculty member.
+export function clashesOf(state, o, m, ignoreIndex = -1) {
+  const out = [];
+  for (const x of allMeetings(state, o.term)) {
+    if (x.o.id === o.id || !overlap(x, m)) continue;
+    const why = [];
+    if (m.room && x.room === m.room) why.push('room');
+    if (sectionKey(x.o) === sectionKey(o)) why.push('students');
+    if (o.facultyId && x.o.facultyId === o.facultyId) why.push('faculty');
+    if (why.length) out.push({ x, why });
+  }
+  return out;
+}
+// Move meeting i of offering o to its best free time, keeping its room when it can. Returns the new meetings, or null.
+function relocate(state, o, i, style = 'balanced') {
+  const R = rules(state.settings); const m = o.meetings[i]; const was = o.meetings;
+  o.meetings = was.filter((_, k) => k !== i);
+  const best = bestSlot(state, o, { kind: m.kind, mins: m.end - m.start }, R, style, m.room);
+  const out = best ? o.meetings.concat([best]) : null; o.meetings = was; return out;
+}
+// Place one session by moving a single unlocked class out of the way. Returns the move made, or null.
+function placeByMoving(state, o, sess, R, style, pr) {
+  const f = state.faculty.find(x => x.id === o.facultyId); if (!f) return null; const lim = limits(state, f);
+  const rooms = o.kind === 'own' ? roomOrder(state, o, sess, true).slice(0, 6) : [''];
+  for (const day of [0, 1, 2, 3, 4]) for (let start = R.first; start + sess.mins <= lim.latest; start += R.step) {
+    if (R.keepFree && start < R.keepFree.end && R.keepFree.start < start + sess.mins) continue;
+    for (const room of rooms) {
+      const m = { kind: sess.kind, day, start, end: start + sess.mins, room };
+      const errs = checkMeeting(state, o, m).filter(x => x.level === 'error');
+      if (!errs.length || errs.some(e => !CLASH.test(e.text))) continue;
+      const cl = clashesOf(state, o, m);
+      if (cl.length !== 1 || !cl[0].x.o.facultyId || cl[0].x.o.kind === 'in' || isLocked(state, cl[0].x.o, pr)) continue;
+      const y = cl[0].x; const yb = y.o.meetings.slice();
+      o.meetings.push(m);
+      const nm = relocate(state, y.o, y.i, style);
+      if (nm) { y.o.meetings = nm; if (!checkMeeting(state, o, m, o.meetings.length - 1).some(x => x.level === 'error')) return { o: y.o, before: yb, from: yb[y.i], to: nm[nm.length - 1] }; y.o.meetings = yb; }
+      o.meetings.pop();
+    }
+  }
+  return null;
+}
+// Generate, then place what is still left by moving one unlocked class at a time. Moves are listed in .moved.
+export function generateWithMoves(state, term, style = 'balanced') {
+  const res = generate(state, term, style); const R = rules(state.settings); const subj = bySubject(state);
+  const pr = printedSet(state, term); const moved = [], still = [];
+  for (const o of res.failed) {
+    const before = (o.meetings || []).slice(); o.meetings = before.slice(); const mv = []; let ok = true;
+    for (const sess of sessionsMissing(subj[o.code], o)) {
+      const direct = bestSlot(state, o, sess, R, style); if (direct) { o.meetings.push(direct); continue; }
+      const got = placeByMoving(state, o, sess, R, style, pr); if (!got) { ok = false; break; } mv.push(got);
+    }
+    if (ok) moved.push(...mv); else { o.meetings = before; mv.reverse().forEach(u => { u.o.meetings = u.before; }); still.push(o); }
+  }
+  return { ...res, placed: res.placed + res.failed.length - still.length, failed: still, moved };
+}
+// Figures for comparing generate options: sessions placed, classes still waiting, latest end, long gaps in
+// section days, share of sessions before noon, average days on campus per section, and timed classes that moved.
+export function termScore(state, term, base) {
+  const subj = bySubject(state); const all = allMeetings(state, term); const ms = all.filter(m => m.o.kind !== 'in');
+  const waiting = state.offerings.filter(o => o.term === term && o.kind !== 'in' && o.facultyId && subj[o.code] && sessionsMissing(subj[o.code], o).length).length;
+  const byKey = {}, days = {};
+  for (const m of all) { const k = sectionKey(m.o); (byKey[k + '|' + m.day] = byKey[k + '|' + m.day] || []).push(m); (days[k] = days[k] || new Set()).add(m.day); }
+  let gaps = 0; for (const list of Object.values(byKey)) { list.sort((a, b) => a.start - b.start); for (let k = 1; k < list.length; k++) if (list[k].start - list[k - 1].end > 60) gaps++; }
+  const secs = Object.values(days); const campusDays = secs.length ? Math.round(secs.reduce((a, d) => a + d.size, 0) / secs.length * 10) / 10 : 0;
+  let moved = 0;
+  if (base) { const key = o => (o.meetings || []).map(m => [m.day, m.start, m.room].join('.')).sort().join(','); const prev = Object.fromEntries(base.offerings.filter(o => o.term === term).map(o => [o.id, key(o)]));
+    for (const o of state.offerings) if (o.term === term && prev[o.id] && prev[o.id] !== key(o)) moved++; }
+  return { sessions: ms.length, waiting, latest: ms.reduce((a, m) => Math.max(a, m.end), 0), morning: ms.length ? Math.round(ms.filter(m => m.start < 720).length / ms.length * 100) : 0, gaps, campusDays, moved };
+}
+// A class (offering oid, other meetings `base`) is put at meeting m and runs into other classes. Returns what it
+// clashes with and fixes, least disruptive first: move the other class, use another room, move a research,
+// extension or consultation block, a nearby free time, or two moves in a chain. Locked classes are never moved.
+// Each fix: { kind, self (meeting for this class), moves: [{oid, from, to}], after: {oid: meetings}, consult (term blocks) }.
+export function suggestFixes(state0, oid, base, m) {
+  const clone = () => JSON.parse(JSON.stringify({ ...state0, vault: null, students: [], records: [] }));
+  const put = (s, mm = m) => { const o = s.offerings.find(x => x.id === oid); o.meetings = base.map(x => ({ ...x })).concat([{ ...mm }]); return o; };
+  const s0 = clone(); const o = put(s0); const i = o.meetings.length - 1; const T = o.term;
+  const pr = printedSet(state0, T); const R = rules(state0.settings);
+  const clashes = clashesOf(s0, o, m, i);
+  const rulesLeft = checkMeeting(s0, o, m, i).filter(x => x.level === 'error' && !CLASH.test(x.text)).map(x => x.text);
+  const conflicts = clashes.map(c => ({ oid: c.x.o.id, code: c.x.o.code, label: c.x.o.label, facultyId: c.x.o.facultyId, section: sectionKey(c.x.o), when: { day: c.x.day, start: c.x.start, end: c.x.end, kind: c.x.kind }, room: c.x.room, why: c.why, lock: c.x.o.kind === 'in' && !lockReason(state0, c.x.o, pr) ? 'Incoming class' : lockReason(state0, c.x.o, pr) }));
+  const fixes = []; const clean = (s, oo) => !checkMeeting(s, oo, oo.meetings[oo.meetings.length - 1], oo.meetings.length - 1).some(x => x.level === 'error' && CLASH.test(x.text));
+  const remaining = (s, oo) => checkMeeting(s, oo, oo.meetings[oo.meetings.length - 1], oo.meetings.length - 1).filter(x => x.level === 'error').map(x => x.text);
+  const blockHit = o.facultyId && (s0.consult || []).filter(c => c.facultyId === o.facultyId && c.term === T && overlap(c, m));
+  const newBlocks = s => s.consult.filter(c => c.facultyId === o.facultyId && c.term === T && !(state0.consult || []).some(k => k.facultyId === c.facultyId && k.term === T && k.day === c.day && k.start === c.start && blockKind(k) === blockKind(c)));
+  const moveBlocks = s => { if (!blockHit || !blockHit.length) return null; s.consult = s.consult.filter(c => !(c.facultyId === o.facultyId && c.term === T && overlap(c, m))); placeBlocks(s, T, o.facultyId); return s.consult.filter(c => c.term === T); };
+  // 1. move the other classes (and a research, extension or consultation block in the way)
+  let othersFailed = false;
+  if (clashes.length && conflicts.every(c => !c.lock)) {
+    const s = clone(); const me = put(s); const moves = [], after = {}; let ok = true;
+    const targets = clashes.map(c => [c.x.o.id, c.x.i]).sort((a, b) => b[1] - a[1]);
+    for (const [xid, xi] of targets) {
+      const xo = s.offerings.find(z => z.id === xid); const from = xo.meetings[xi];
+      const nm = relocate(s, xo, xi); if (!nm) { ok = false; break; }
+      xo.meetings = nm; after[xid] = nm; moves.push({ oid: xid, from, to: nm[nm.length - 1] });
+    }
+    const consult = ok ? moveBlocks(s) : null;
+    if (ok && clean(s, me)) fixes.push({ kind: 'others', self: m, moves, after, consult, blocks: consult ? newBlocks(s) : [], remaining: remaining(s, me) }); else othersFailed = true;
+  }
+  // 2. same time, another room
+  if (clashes.length && o.kind === 'own' && clashes.every(c => c.why.length === 1 && c.why[0] === 'room')) {
+    for (const r of roomOrder(s0, o, { kind: m.kind }, true)) {
+      if (r === m.room) continue; const mm = { ...m, room: r };
+      if (!checkMeeting(s0, o, mm, i).some(x => x.level === 'error')) { fixes.push({ kind: 'room', self: mm, moves: [], after: {}, remaining: [] }); break; }
+    }
+  }
+  // 3. only a research, extension or consultation block is in the way: move it
+  if (!clashes.length && blockHit && blockHit.length) {
+    const s = clone(); const me = put(s); const consult = moveBlocks(s); const left = remaining(s, me);
+    if (!left.some(t => /^Clashes with (consultation|research|extension)/i.test(t))) fixes.push({ kind: 'block', self: m, moves: [], after: {}, consult, blocks: newBlocks(s), remaining: left });
+  }
+  // 4. nearest free times for this class
+  { const s = clone(); const me = s.offerings.find(x => x.id === oid); me.meetings = base.map(x => ({ ...x }));
+    const map = slotMap(s, me, m.end - m.start, m.kind, -1, m.room).filter(c => c.level !== 'error' && !(c.day === m.day && c.start === m.start));
+    map.sort((a, b) => (a.level === 'ok' ? 0 : 1) - (b.level === 'ok' ? 0 : 1) || (Math.abs(a.day - m.day) * 240 + Math.abs(a.start - m.start)) - (Math.abs(b.day - m.day) * 240 + Math.abs(b.start - m.start)));
+    map.slice(0, 2).forEach(c => fixes.push({ kind: 'slot', self: { ...m, day: c.day, start: c.start, end: c.start + m.end - m.start, room: o.kind === 'own' ? (c.room || m.room) : m.room }, moves: [], after: {}, level: c.level, reason: c.reason, remaining: [] })); }
+  // 5. two moves: the other class goes where a third, unlocked class can make room
+  if (othersFailed && clashes.length === 1 && !conflicts[0].lock) {
+    const s = clone(); const me = put(s); const xo = s.offerings.find(z => z.id === clashes[0].x.o.id); const xi = clashes[0].x.i; const from = xo.meetings[xi];
+    const rest = xo.meetings.filter((_, k) => k !== xi); xo.meetings = rest;
+    const sess = { kind: from.kind, mins: from.end - from.start }; const got = placeByMoving(s, xo, sess, R, 'balanced', pr);
+    if (got && got.o.id !== oid && clean(s, me)) { const consult = moveBlocks(s); fixes.push({ kind: 'chain', self: m, moves: [{ oid: xo.id, from, to: xo.meetings[xo.meetings.length - 1] }, { oid: got.o.id, from: got.from, to: got.to }], after: { [xo.id]: xo.meetings, [got.o.id]: got.o.meetings }, consult, blocks: consult ? newBlocks(s) : [], remaining: remaining(s, me) }); }
+  }
+  // fixes that leave nothing to resolve come first; the order above breaks ties
+  fixes.sort((a, b) => (a.remaining.length ? 1 : 0) - (b.remaining.length ? 1 : 0));
+  return { conflicts, rules: rulesLeft, fixes };
 }
