@@ -59,5 +59,8 @@ export function upgrade(s) {
   if (s.settings && !('Maximum units for irregular students' in s.settings)) s.settings['Maximum units for irregular students'] = '24';
   if (!('syncUrl' in s)) s.syncUrl = '';
   if (!s.logos || typeof s.logos !== 'object') s.logos = {};
+  if (!s.printCfg) s.printCfg = {
+    header: 'Republic of the Philippines\nPAMPANGA STATE UNIVERSITY\n(former Don Honorio Ventura State University)\nCollege of Arts and Sciences',
+    footer: 'BACOLOR (MAIN) • MEXICO • PORAC • STO. TOMAS • LUBAO • CANDABA • APALIT • SAN FERNANDO\nOffice Address | CAS Old Building, Cabambangan, Villa de Bacolor, Pampanga, Philippines\nEmail Address | cas@pampangastateu.edu.ph • Telephone | (045) 649 8050 • Website | pampangastateu.edu.ph' };
   return s;
 }

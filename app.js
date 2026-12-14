@@ -140,11 +140,12 @@ function editTable(name, extraFilter) {
   </tbody></table></div>` : `<div class="empty">No rows yet.</div>`}</section>`;
 }
 function viewTerm(sub) {
-  const s = S(); const tabs = [['sections', 'Sections'], ['scenarios', 'Scenarios'], ['settings', 'Rules'], ['subjects', 'Subjects'], ['curriculum', 'Curriculum'], ['rooms', 'Rooms'], ['colleges', 'Colleges'], ['walks', 'Walking times'], ['data', 'Data']];
+  const s = S(); const tabs = [['sections', 'Sections'], ['scenarios', 'Scenarios'], ['settings', 'Rules'], ['subjects', 'Subjects'], ['curriculum', 'Curriculum'], ['rooms', 'Rooms'], ['colleges', 'Colleges'], ['walks', 'Walking times'], ['print', 'Print'], ['data', 'Data']];
   const cur = tabs.some(t => t[0] === sub) ? sub : 'sections';
   let body = '';
   if (cur === 'settings') {
     body = `<section class="panel"><div class="ph"><h3>Rules PLATE follows</h3></div><div class="form">${Object.entries(s.settings).map(([k, v]) => `<label class="f">${esc(k)}<input data-setting="${esc(k)}" value="${esc(v)}"></label>`).join('')}</div></section>`;
+  } else if (cur === 'print') { body = printPanel();
   } else if (cur === 'scenarios') { body = scenariosPanel();
   } else if (cur === 'data') {
     body = `<div class="grid">
@@ -285,9 +286,9 @@ function viewSchedule() {
       <h3>Checks</h3>
       ${errs.length || warns.length ? `<ul class="issues">${errs.concat(warns).map(x => `<li class="${x.level === 'error' ? 'err' : 'warn'}"><b>${esc(x.o.code)} ${esc(x.o.label)}</b>, ${esc(meetText(x.m))}: ${esc(x.text)}</li>`).join('')}</ul>` : `<p class="ok" style="margin:0">No clashes or rule problems in this view.</p>`}
       <p class="small muted" style="margin:0">Shaded band: lunch window. Red outline: a rule is broken. Drag a class to move it, or click it to edit days, times and room.</p></aside></div>
-    <div class="print"><div class="sheet">${sheetHead(ui.lens === 'faculty' ? 'CLASS SCHEDULE' : ui.lens === 'section' ? 'SECTION SCHEDULE' : 'ROOM SCHEDULE')}<p style="text-align:center"><b>${esc((opts.find(o => o[0] === ui.ent) || [, ''])[1])}</b></p>
+    ${printBox(doc(ui.lens === 'faculty' ? 'CLASS SCHEDULE' : ui.lens === 'section' ? 'SECTION SCHEDULE' : 'ROOM SCHEDULE', `<p style="text-align:center"><b>${esc((opts.find(o => o[0] === ui.ent) || [, ''])[1])}</b></p>
       ${printWeek(mts.map(m => m).concat(cons.map(c => ({ ...c, cons: true }))), ui.lens === 'faculty' ? 'room' : ui.lens === 'room' ? 'faculty' : 'both')}
-      <p class="small">Printed ${new Date().toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' })}</p></div></div>`;
+      <p class="small">Printed ${new Date().toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' })}</p>`))}`;
 }
 const SCHED_END = 18 * 60, HOUR_PX = 48;
 // Sessions of a class that have no time yet, from its subject's lecture and lab hours.
@@ -503,15 +504,35 @@ function programSheet(f) {
   const consRows = cons.map(c => `<tr><td colspan="3">Consultation hours</td><td>${L.DAYS[c.day]}</td><td>${L.fmt(c.start)} to ${L.fmt(c.end)}</td><td colspan="4"></td></tr>`).join('');
   const des = S().designations.filter(d => d.facultyId === f.id && d.title);
   const meets = mine.flatMap(o => (o.meetings || []).map(m => ({ ...m, o }))).concat(cons.map(c => ({ ...c, cons: true })));
-  return `<div class="sheet">${sheetHead('FACULTY PROGRAM')}
+  return doc('FACULTY PROGRAM', `
     <table><tbody><tr><td>Name: <b>${esc(f.first)} ${f.mi ? esc(f.mi) + '. ' : ''}${esc(f.last)}${f.post ? ', ' + esc(f.post) : ''}</b></td><td>Status: ${esc(f.status)}</td><td>Rank: ${esc(f.rank)}</td></tr>
     <tr><td colspan="3">Designation: ${des.map(d => esc(d.title) + ' (' + d.deload + ' hrs deloading)').join(', ') || 'None'}</td></tr></tbody></table><br>
     <table><thead><tr><th>Code</th><th>Descriptive title</th><th>Section</th><th>Day</th><th>Time</th><th>Room</th><th>Lec</th><th>Lab</th><th>Units</th></tr></thead><tbody>${rows || '<tr><td colspan="9">No classes assigned.</td></tr>'}${consRows}</tbody></table>
     <p>Total contact hours: <b>${total}</b> · Standard: ${lim.std} · Cap: ${lim.cap}</p>
     ${meets.length ? printWeek(meets, 'room') : ''}
-    <div class="sig"><div class="sigbox"><span>Conforme:</span><div class="line"><b>${esc(f.first)} ${f.mi ? esc(f.mi) + '. ' : ''}${esc(f.last)}${f.post ? ', ' + esc(f.post) : ''}</b><br>Faculty</div></div>${['Prepared by', 'Noted by', 'Recommending approval', 'Approved by'].filter(k => st[k]).map(signatory).join('')}</div></div>`;
+    <div class="sig"><div class="sigbox"><span>Conforme:</span><div class="line"><b>${esc(f.first)} ${f.mi ? esc(f.mi) + '. ' : ''}${esc(f.last)}${f.post ? ', ' + esc(f.post) : ''}</b><br>Faculty</div></div>${['Prepared by', 'Noted by', 'Recommending approval', 'Approved by'].filter(k => st[k]).map(signatory).join('')}</div>`);
 }
-function sheetHead(title, sub) { const st = S().settings; return `<div class="shead"><b>${esc(st.University || '')}</b><br>${esc(st.College || '')}<br>${esc(st.Department || '')}<br><br><b>${esc(title)}</b><br>${esc(sub || term())}</div>`; }
+// Institutional header and footer, from the university's document template (edited under Term → Print).
+function instHeader() {
+  const p = S().printCfg, lg = S().logos;
+  const lines = String(p.header || '').split('\n').filter(x => x.trim());
+  return `<div class="ihead"><div class="ilogo">${lg.__left ? `<img src="${lg.__left}" alt="">` : ''}</div><div class="ilines">${lines.map((l, i) => `<div class="${/^\(/.test(l) ? 'iformer' : /state university/i.test(l) ? 'iuni' : i === lines.length - 1 ? 'icol' : ''}">${esc(l)}</div>`).join('')}</div><div class="ilogo">${lg.__right ? `<img src="${lg.__right}" alt="">` : ''}</div></div>`;
+}
+function instFooter() { return `<div class="ifoot">${String(S().printCfg.footer || '').split('\n').filter(x => x.trim()).map((l, i) => `<div class="${i === 0 ? 'icampus' : ''}">${esc(l)}</div>`).join('')}</div>`; }
+function printPanel() {
+  const p = S().printCfg, lg = S().logos;
+  const slot = (k, l) => `<div class="row"><button class="lg lgbig" data-act="logo" data-name="${k}" title="Upload ${l}">${lg[k] ? `<img src="${lg[k]}" alt="">` : 'Logo'}</button><span class="small sub">${l}${lg[k] ? ` · <button class="linkbtn" data-act="logodel" data-name="${k}">Remove</button>` : ''}</span></div>`;
+  return `<div class="cols"><section class="panel" style="flex:1"><h3>Header and footer on every printout</h3><p class="small muted" style="margin:0">Taken from the university's TOS template. One line per row. Paper is legal size, 8.5 × 13 in.</p>
+    ${slot('__left', 'Left logo (university seal)')}${slot('__right', 'Right logo (optional, such as the college or certification mark)')}
+    <label class="f">Header lines<textarea data-printcfg="header" rows="5">${esc(p.header)}</textarea></label>
+    <label class="f">Footer lines<textarea data-printcfg="footer" rows="4">${esc(p.footer)}</textarea></label></section>
+    <section class="panel" style="flex:1"><h3>Preview</h3><div class="print preview"><div class="sheet" style="min-height:0">${instHeader()}<div class="dtitle"><b>FACULTY PROGRAM</b><br>${esc(term())}</div><p style="height:120px"></p>${instFooter()}</div></div></section></div>`;
+}
+// One printed document: the header repeats at the top of every page, the footer at the bottom.
+function doc(title, body, sub) {
+  return `<div class="sheet"><table class="doc"><thead><tr><td>${instHeader()}</td></tr></thead><tfoot><tr><td><div class="footspace"></div></td></tr></tfoot><tbody><tr><td><div class="dtitle"><b>${esc(title)}</b><br>${esc(sub || term())}</div>${body}</td></tr></tbody></table><div class="sfoot">${instFooter()}</div></div>`;
+}
+const printBox = (inner, preview) => `<div class="print${preview ? ' preview' : ''}">${inner}<div class="pfoot">${instFooter()}</div></div>`;
 function signatory(k) { const st = S().settings; const parts = (st[k] || '').split(/,\s*/); let n = parts.shift() || ''; while (parts.length && /^([A-Z]{2,5}|[A-Za-z]+\.[A-Za-z.]*|MSc|MA|MS|PhD|EdD|DPA)$/.test(parts[0])) n += ', ' + parts.shift(); return `<div class="sigbox"><span>${esc(k)}:</span><div class="line"><b>${esc(n)}</b><br>${esc(parts.join(', '))}</div></div>`; }
 // A timetable grid in 30-minute rows, the way schedules are posted on a door.
 // show: what each cell names besides the subject: 'room', 'faculty' or 'both'.
@@ -538,11 +559,11 @@ function viewPrint(id) {
   if (id === 'all') {
     const fs = active().filter(f => termOfferings().some(o => o.facultyId === f.id)).sort((a, b) => a.last.localeCompare(b.last));
     return `<div class="pagehead"><div><h1>All faculty programs</h1><p>${fs.length} programs · ${esc(term())} · legal size (8.5 × 13 in), one per page</p></div><div class="row"><a class="btn quiet" href="#faculty">Back</a><button class="btn main" data-act="printall">Print all</button></div></div>
-      <div class="print preview">${fs.map(programSheet).join('') || '<p>No faculty member has classes this term.</p>'}</div>`;
+      ${printBox(fs.map(programSheet).join('') || '<p>No faculty member has classes this term.</p>', true)}`;
   }
   const f = facOf(id); if (!f) return '<div class="empty">Choose a faculty member first.</div>';
   return `<div class="pagehead"><div><h1>Faculty program</h1><p>${esc(fullName(f))} · ${esc(term())} · legal size (8.5 × 13 in)</p></div><div class="row"><a class="btn quiet" href="#faculty/${f.id}">Back</a><button class="btn main" data-act="print" data-id="${f.id}">Print</button></div></div>
-  <div class="print preview">${programSheet(f)}</div>`;
+  ${printBox(programSheet(f), true)}`;
 }
 
 // ---------- Evaluation (locked) ----------
@@ -700,10 +721,10 @@ function studentProfile(id) {
       ${picked.length ? `<table class="t"><tbody>${picked.map(it => `<tr><td style="width:1%">${subj(it.code) ? pill(it.code) : esc(it.code)}</td><td>${sectionSel(it)}${clashOf(it) ? `<div class="small err">Clashes with ${esc(clashOf(it).code)}</div>` : ''}</td><td class="n">${+(subj(it.code) || {}).units || 3}</td><td style="width:1%"><button class="btn quiet sm" data-act="advdel" data-code="${esc(it.code)}">Remove</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nothing yet. Use Suggest a load, or add subjects below.</div>'}</section>
     <section class="panel"><h3>Can take this term</h3>${elig.filter(e => e.ok && !draft.items.some(i => i.code === e.code)).map(e => `<div class="row" style="justify-content:space-between"><span>${subj(e.code) ? pill(e.code) : esc(e.code)} <span class="small muted">year ${e.level}${e.own.length ? '' : subj(e.code) ? ' · no section this term yet' : ' · other department'}</span></span><button class="btn sm" data-act="advadd" data-code="${esc(e.code)}">Add</button></div>`).join('') || '<p class="muted small" style="margin:0">No other subjects are open to this student this term.</p>'}
       <h3>Not yet</h3><ul class="issues small">${elig.filter(e => !e.ok).slice(0, 14).map(e => `<li class="muted"><b>${esc(e.code)}</b>: ${e.missing.length ? 'needs ' + esc(e.missing.join(', ')) : 'offered in the ' + esc(e.sem) + ' semester'}</li>`).join('')}</ul></section></div></div>
-    <div class="print"><div style="text-align:center"><b>${esc(s.settings.University || '')}</b><br>${esc(s.settings.College || '')}<br>${esc(s.settings.Department || '')}<br><br><b>ADVISING SLIP</b><br>${esc(T)}</div><br>
+    ${printBox(doc('ADVISING SLIP', `
       <table><tbody><tr><td>Name: <b>${esc(st.last)}, ${esc(st.first)}</b></td><td>Student no.: ${esc(st.id)}</td></tr><tr><td>Program: ${esc(st.program)} (${esc(st.curYear)} curriculum)</td><td>Year level: ${esc(st.level)} · ${esc(st.type)}</td></tr></tbody></table><br>
       <table><thead><tr><th>Code</th><th>Descriptive title</th><th>Section</th><th>Schedule</th><th>Units</th></tr></thead><tbody>${picked.map(it => `<tr><td>${esc(it.code)}</td><td>${esc((subj(it.code) || {}).title || '')}</td><td>${it.o ? esc(it.o.label) : subj(it.code) ? 'To be opened' : 'Other department'}</td><td>${it.o ? (it.o.meetings || []).map(m => meetText(m) + (m.room ? ' ' + m.room : '')).join('<br>') : ''}</td><td>${+(subj(it.code) || {}).units || 3}</td></tr>`).join('')}</tbody></table>
-      <p>Total units: <b>${units}</b></p><div class="sig"><div class="sigbox"><span>Student:</span><div class="line"><b>${esc(st.first)} ${esc(st.last)}</b></div></div><div class="sigbox"><span>Advised by:</span><div class="line"><b>${esc((s.settings['Prepared by'] || '').split(',')[0])}</b><br>Program Chairperson</div></div></div></div>`;
+      <p>Total units: <b>${units}</b></p><div class="sig"><div class="sigbox"><span>Student:</span><div class="line"><b>${esc(st.first)} ${esc(st.last)}</b></div></div><div class="sigbox"><span>Advised by:</span><div class="line"><b>${esc((s.settings['Prepared by'] || '').split(',')[0])}</b><br>Program Chairperson</div></div></div>`, T))}`;
 }
 
 // ---------- Exams ----------
@@ -719,7 +740,7 @@ function viewExams() {
     <div class="row"><button class="btn main" data-act="genexam">Make timetable</button>${ex ? '<button class="btn quiet" data-act="print">Print</button>' : ''}</div></div>
     <section class="panel" style="margin-bottom:16px"><div class="form">${field('period', 'Exam period')}${field('startDate', 'First exam day', 'date')}${field('days', 'Number of exam days', 'number')}${field('hours', 'Exam hours')}${field('lecMin', 'Minutes, lecture-only subjects', 'number')}${field('labMin', 'Minutes, subjects with lab', 'number')}</div><p class="small muted" style="margin:0">Sundays are skipped. Noon to 1 PM stays free. Rooms marked "Can host exams" on Term → Rooms are used.</p></section>
     ${ex ? `<section class="panel">${ex.failed.length ? `<p class="err" style="margin:0">Could not fit: ${esc(ex.failed.join(', '))}. Add an exam day or a room.</p>` : ''}${table}</section>` : '<div class="empty">No timetable yet for this period. Staffed classes are needed first.</div>'}
-    ${ex ? `<div class="print"><div style="text-align:center"><b>${esc(s.settings.University || '')}</b><br>${esc(s.settings.Department || '')}<br><br><b>${esc(c.period.toUpperCase())} EXAMINATION SCHEDULE</b><br>${esc(T)}</div>${table.replace(/<span class="pill[^>]*>([^<]*)<\/span>/g, '$1')}</div>` : ''}`;
+    ${ex ? printBox(doc(c.period.toUpperCase() + ' EXAMINATION SCHEDULE', table.replace(/<span class="pill[^>]*>([^<]*)<\/span>/g, '$1'), T)) : ''}`;
 }
 
 // ---------- Reports (accreditation) ----------
@@ -735,7 +756,7 @@ function viewReports(k) {
   return `<div class="pagehead"><div><h1>Reports</h1><p>${esc(term())} · Tables for accreditation evidence. Download as CSV to open in Sheets or Excel.</p></div><div class="row"><button class="btn" data-act="csv" data-k="${key}">Download CSV</button><button class="btn quiet" data-act="print">Print</button></div></div>
     <div class="seg" role="group" aria-label="Report" style="margin-bottom:16px">${Object.entries(REPORTS).map(([k2, [t]]) => `<button aria-pressed="${k2 === key}" data-go="#reports/${k2}">${t}</button>`).join('')}</div>
     <section class="panel"><div class="ph"><h3>${esc(title)}</h3><span class="small muted">Suggested for ${esc(area)}</span></div>${rows.length > 1 ? `<div class="scroll"><table class="t"><thead><tr>${rows[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1).map(r => `<tr>${r.map(v => `<td${typeof v === 'number' ? ' class="n"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing to report yet.</div>'}</section>
-    <div class="print"><div style="text-align:center"><b>${esc(S().settings.University || '')}</b><br>${esc(S().settings.Department || '')}<br><br><b>${esc(title.toUpperCase())}</b><br>${esc(term())}</div><br><table><thead><tr>${rows[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1).map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    ${printBox(doc(title.toUpperCase(), `<table><thead><tr>${rows[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1).map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`))}`;
 }
 function downloadCsv(key) {
   const rows = REPORTS[key][2](); const csv = rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
@@ -849,7 +870,8 @@ document.addEventListener('click', async e => {
   if (a === 'editfac') editDialog(id);
   if (a === 'rec') recordDialog(b.dataset.coll, b.dataset.rid, b.dataset.fid);
   if (a === 'unqual') update(s => { const f = s.faculty.find(x => x.id === id); f.quals = f.quals.filter(c => c !== b.dataset.code); }, 'Edit qualified subjects');
-  if (a === 'logo') { const name = b.dataset.name; const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.onchange = async () => { try { const url = await shrink(inp.files[0], 96, 'image/png'); update(s => { s.logos[name] = url; }, 'Add logo'); } catch (err) { alert(err.message); } }; inp.click(); }
+  if (a === 'logodel') update(s => { delete s.logos[b.dataset.name]; }, 'Remove logo');
+  if (a === 'logo') { const name = b.dataset.name; const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.onchange = async () => { try { const url = await shrink(inp.files[0], name.startsWith('__') ? 240 : 96, 'image/png'); update(s => { s.logos[name] = url; }, 'Add logo'); } catch (err) { alert(err.message); } }; inp.click(); }
   if ((a === 'adddes' || a === 'delrow') && ui.editing && dlg.open) setTimeout(() => editDialog(ui.editing, true), 0);
   if (a === 'lock') lockVault();
   if (a === 'evalfac') { ui.evalFac = id; render(); }
@@ -870,6 +892,7 @@ document.addEventListener('change', async e => {
   else if (t.dataset.signed) logProgram(t.dataset.signed, { signed: t.checked });
   else if (t.dataset.rec) update(s => { s.records = s.records.filter(r => !(r.studentId === t.dataset.rec && r.code === t.dataset.code)); if (t.value) s.records.push({ studentId: t.dataset.rec, code: t.dataset.code, result: t.value, term: s.term }); }, 'Record grade');
   else if (t.dataset.advsec) { const it = ui.adv.items.find(i => i.code === t.dataset.advsec); it.offeringId = t.value; render(); }
+  else if (t.dataset.printcfg) update(s => { s.printCfg[t.dataset.printcfg] = t.value; }, 'Print header and footer');
   else if (t.dataset.exam) update(s => { s.examCfg[t.dataset.exam] = t.type === 'number' ? +t.value : t.value; }, 'Exam settings');
   else if (t.dataset.sync !== undefined && t.hasAttribute('data-sync')) update(s => { s.syncUrl = t.value.trim(); }, 'Sync address');
   else if (t.dataset.act === 'restore' && t.files[0]) { try { await restoreBackup(t.files[0]); toast('Backup restored. Undo is available.'); } catch (err) { alert(err.message); } }

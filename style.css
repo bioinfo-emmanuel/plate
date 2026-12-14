@@ -124,21 +124,41 @@ dialog::backdrop { background: rgba(0,0,0,0.6); }
 .print table { width: 100%; border-collapse: collapse; }
 .print th, .print td { border: 1px solid #444; padding: 4px 6px; text-align: left; vertical-align: top; color: #000; }
 .print .shead { text-align: center; margin-bottom: 12px; }
-.print .sig { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 40px; margin-top: 14px; break-inside: avoid; }
+.print .sig { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 24px; margin-top: 10px; break-inside: avoid; font-size: 11px; }
 .print .line { border-top: 1px solid #000; padding-top: 3px; margin-top: 22px; }
 .print .pweek { margin-top: 12px; table-layout: fixed; font-size: 10px; }
-.print .pweek th, .print .pweek td { padding: 1px 4px; height: 12px; }
+.print .pweek th, .print .pweek td { padding: 0 4px; height: 11px; line-height: 11px; }
+.print .pweek .pc { line-height: 1.15 !important; }
 .print .pweek .tcol { width: 62px; white-space: nowrap; font-weight: 400; }
 .print .pweek .pc { background: #eee; line-height: 1.25; }
 .print .pweek .pc.cons { background: #fff; font-style: normal; color: #444; }
+.print table.doc { border: 0; }
+.print table.doc > thead > tr > td, .print table.doc > tfoot > tr > td, .print table.doc > tbody > tr > td { border: 0; padding: 0; }
+.ihead { display: grid; grid-template-columns: 72px 1fr 72px; align-items: center; gap: 12px; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 2px solid #000; }
+.ilogo { height: 64px; display: flex; align-items: center; justify-content: center; } .ilogo img { max-height: 64px; max-width: 72px; }
+.ilines { text-align: center; line-height: 1.3; font-size: 11px; }
+.ilines .iuni { font-size: 15px; font-weight: 700; letter-spacing: .02em; }
+.ilines .iformer { font-size: 10px; font-style: italic; }
+.ilines .icol { font-size: 13px; font-weight: 700; margin-top: 2px; }
+.dtitle { text-align: center; margin: 4px 0 12px; }
+.ifoot { border-top: 1px solid #000; padding-top: 4px; text-align: center; font-size: 9px; line-height: 1.4; }
+.ifoot .icampus { font-weight: 700; letter-spacing: .02em; }
+.footspace { height: 0.75in; }
+.pfoot { display: none; }
+.print.preview .sheet { display: flex; flex-direction: column; } .print.preview .sheet > table.doc { flex: 1; } .print.preview .footspace { display: none; }
+.lgbig { width: 64px; height: 64px; font-size: 11px; }
+textarea[data-printcfg] { font-size: 13px; }
 @media print {
   @page { size: 8.5in 13in; margin: 0.5in; }
   html, body { background: #fff !important; color: #000; }
   header.top, main > :not(.print), .toast, dialog { display: none !important; }
   main { padding: 0; max-width: none; }
   .print, .print.preview { display: block !important; }
-  .print .sheet, .print.preview .sheet { width: auto; min-height: 0; padding: 0; margin: 0; border-radius: 0; break-after: page; }
-  .print .sheet:last-child { break-after: auto; }
+  .print .sheet, .print.preview .sheet { width: auto; min-height: 0; padding: 0; margin: 0; border-radius: 0; }
+  .print .sheet + .sheet { break-before: page; }
+  .sfoot { display: none; }
+  .pfoot { display: block; position: fixed; left: 0; right: 0; bottom: 0; background: #fff; }
+  .footspace { display: block !important; }
   .print .pweek .pc { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 @media (max-width: 1100px) { .cols { flex-direction: column; } .cols > * { width: 100% !important; } nav.main a { padding: 8px 10px; } }
