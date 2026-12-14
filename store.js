@@ -60,8 +60,10 @@ export function upgrade(s) {
   if (!('syncUrl' in s)) s.syncUrl = '';
   if (!s.logos || typeof s.logos !== 'object') s.logos = {};
   if (!s.logoMeta || typeof s.logoMeta !== 'object') s.logoMeta = {};
-  if (!s.printCfg) s.printCfg = {
-    header: 'Republic of the Philippines\nPAMPANGA STATE UNIVERSITY\n(former Don Honorio Ventura State University)\nCollege of Arts and Sciences',
-    footer: 'BACOLOR (MAIN) • MEXICO • PORAC • STO. TOMAS • LUBAO • CANDABA • APALIT • SAN FERNANDO\nOffice Address | CAS Old Building, Cabambangan, Villa de Bacolor, Pampanga, Philippines\nEmail Address | cas@pampangastateu.edu.ph • Telephone | (045) 649 8050 • Website | pampangastateu.edu.ph' };
+  const OLD_HEADER = 'Republic of the Philippines\nPAMPANGA STATE UNIVERSITY\n(former Don Honorio Ventura State University)\nCollege of Arts and Sciences';
+  const OLD_FOOTER = 'BACOLOR (MAIN) • MEXICO • PORAC • STO. TOMAS • LUBAO • CANDABA • APALIT • SAN FERNANDO\nOffice Address | CAS Old Building, Cabambangan, Villa de Bacolor, Pampanga, Philippines\nEmail Address | cas@pampangastateu.edu.ph • Telephone | (045) 649 8050 • Website | pampangastateu.edu.ph';
+  const FOOTER = 'BACOLOR (MAIN) • MEXICO • PORAC • STO. TOMAS • LUBAO • CANDABA • APALIT • SAN FERNANDO\nOffice Address | 2F New CAS Building, Don Honorio Ventura Campus, Cabambangan, Bacolor, Pampanga, Philippines\nEmail | cas.sciences@pampangastateu.edu.ph • Telephone | (045) 649-8050 • Website | pampangastateu.edu.ph';
+  if (!s.printCfg) s.printCfg = { header: OLD_HEADER, footer: FOOTER };
+  if (s.printCfg.footer === OLD_FOOTER) s.printCfg.footer = FOOTER; // the older wording, from the TOS template
   return s;
 }

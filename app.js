@@ -11,6 +11,8 @@ const ui = { lq: '', disc: [], adv: null, drag: null, dragSec: null, sel: null, 
 
 // ---------- shared helpers ----------
 const fullName = f => f ? f.last + ', ' + f.first + (f.mi ? ' ' + f.mi + '.' : '') : '';
+// Portrait when there is one, initials otherwise.
+const avatar = (f, cls = '') => f.photo ? `<span class="av ${cls}"><img src="${f.photo}" alt=""></span>` : `<span class="av ${cls}">${esc(initials(f))}</span>`;
 const initials = f => ((f.first || '?')[0] + (f.last || '?')[0]).toUpperCase();
 const facOf = id => S().faculty.find(f => f.id === id);
 const subj = code => L.bySubject(S())[code];
@@ -132,12 +134,13 @@ function editTable(name, extraFilter) {
   const cell = (r, i, [k, label, type, opts]) => {
     const a = `data-coll="${name}" data-i="${i}" data-k="${k}" aria-label="${esc(label)}"`;
     if (type === 'select') { const o = opts(); if (r[k] && !o.includes(String(r[k]))) o.unshift(String(r[k])); return `<select ${a}>${o.map(v => `<option ${String(r[k]) === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`; }
+    if (type === 'combo') return `<input ${a} list="subjcodes" value="${esc(r[k])}" style="width:130px" autocomplete="off">`;
     return `<input ${a} type="${type || 'text'}" value="${esc(r[k])}"${type === 'number' ? ' step="0.5" min="0" style="width:84px"' : ''}>`;
   };
   return `<section class="panel" aria-labelledby="h-${name}"><div class="ph"><div><h3 id="h-${name}">${T.title}</h3>${T.note ? `<p class="muted small" style="margin:4px 0 0">${T.note}</p>` : ''}</div><button class="btn sm" data-act="addrow" data-coll="${name}">Add row</button></div>
   ${rows.length ? `<div class="scroll"><table class="t edit"><thead><tr>${T.cols.map(c => `<th>${c[1]}</th>`).join('')}<th><span class="muted">Remove</span></th></tr></thead><tbody>
   ${rows.map(([r, i]) => `<tr>${T.cols.map(c => `<td>${cell(r, i, c)}</td>`).join('')}<td><button class="btn quiet sm danger" data-act="delrow" data-coll="${name}" data-i="${i}" aria-label="Remove row">Remove</button></td></tr>`).join('')}
-  </tbody></table></div>` : `<div class="empty">No rows yet.</div>`}</section>`;
+  </tbody></table></div>` : `<div class="empty">No rows yet.</div>`}${T.cols.some(c => c[2] === 'combo') ? `<datalist id="subjcodes">${S().subjects.map(s => `<option value="${esc(s.code)}">${esc(s.title)}</option>`).join('')}</datalist>` : ''}</section>`;
 }
 function viewTerm(sub) {
   const s = S(); const tabs = [['sections', 'Sections'], ['scenarios', 'Scenarios'], ['settings', 'Rules'], ['subjects', 'Subjects'], ['curriculum', 'Curriculum'], ['rooms', 'Rooms'], ['colleges', 'Colleges'], ['walks', 'Walking times'], ['print', 'Print'], ['data', 'Data']];
@@ -206,8 +209,8 @@ function viewLoading() {
     .sort((x, y) => tier(x) - tier(y) || (prefRank(f.id, x) ? 0 : 1) - (prefRank(f.id, y) ? 0 : 1) || x.localeCompare(y));
   const TIERS = ['Taught before', 'Qualified', 'Same field', 'Other subjects'];
   const discs = [...new Set(open.map(o => (subj(o.code) || {}).discipline || 'Other'))].sort();
-  const facList = rows.map(r => `<button class="fac" data-act="pick" data-drop="fac" data-id="${r.f.id}" aria-current="${r.f.id === f.id}"><span class="av">${esc(initials(r.f))}</span><span style="flex:1;min-width:0"><span class="row" style="justify-content:space-between;gap:8px;flex-wrap:nowrap"><b style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fullName(r.f))}</b><span class="tab small sub" style="white-space:nowrap">${r.h} / ${r.lim.std}</span></span>${meter(r.h, r.lim)}<span class="small muted">${esc(r.f.status || 'Status not set')} · ${L.status(r.h, r.lim)}</span><span class="pv small"></span></span></button>`).join('');
-  const load = `<div class="row" style="flex-wrap:nowrap"><span class="av">${esc(initials(f))}</span><div><h2>${esc(fullName(f))}</h2><div class="sub">${esc(f.status || 'Status not set')} · standard ${cur.lim.std}, cap ${cur.lim.cap}${cur.lim.deload ? ` · ${cur.lim.deload} hrs deloading` : ''}</div></div></div>
+  const facList = rows.map(r => `<button class="fac" data-act="pick" data-drop="fac" data-id="${r.f.id}" aria-current="${r.f.id === f.id}">${avatar(r.f)}<span style="flex:1;min-width:0"><span class="row" style="justify-content:space-between;gap:8px;flex-wrap:nowrap"><b style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fullName(r.f))}</b><span class="tab small sub" style="white-space:nowrap">${r.h} / ${r.lim.std}</span></span>${meter(r.h, r.lim)}<span class="small muted">${esc(r.f.status || 'Status not set')} · ${L.status(r.h, r.lim)}</span><span class="pv small"></span></span></button>`).join('');
+  const load = `<div class="row" style="flex-wrap:nowrap">${avatar(f)}<div><h2>${esc(fullName(f))}</h2><div class="sub">${esc(f.status || 'Status not set')} · standard ${cur.lim.std}, cap ${cur.lim.cap}${cur.lim.deload ? ` · ${cur.lim.deload} hrs deloading` : ''}</div></div></div>
     <div class="row" style="justify-content:space-between;align-items:baseline"><span><span class="num" style="font-size:44px">${cur.h}</span> <span class="sub">of ${cur.lim.std} hrs</span></span><span>${L.status(cur.h, cur.lim)}</span></div>
     ${meter(cur.h, cur.lim)}<div class="small muted">Line marks the standard (${cur.lim.std}) · bar ends at the cap (${cur.lim.cap})</div>
     ${mine.length ? `<table class="t"><tbody>${mine.map(o => `<tr><td style="width:1%">${pill(o.code)}</td><td>${dot(o.college)} ${esc(o.label)}</td><td class="n">${hrs(o)} hrs</td><td style="width:1%"><button class="btn quiet sm" data-act="unassign" data-id="${o.id}">Remove</button></td></tr>`).join('')}</tbody></table>` : `<div class="empty">No classes yet this term.</div>`}
@@ -215,7 +218,7 @@ function viewLoading() {
   const subjList = codes.length ? codes.map((code, i) => {
     const s = subj(code) || {}; const isOpen = ui.open === code; const list = groups[code];
     const head = i === 0 || tier(codes[i - 1]) !== tier(code) ? `<div class="tierh">${TIERS[tier(code)]}</div>` : '';
-    return head + `<div><button class="subj" data-act="opensubj" data-code="${esc(code)}" aria-expanded="${isOpen}">${pill(code)}<span style="flex:1" class="sub">${esc(s.title || '')}</span>${prefRank(f.id, code) ? `<span class="chip">${prefRank(f.id, code)} choice</span>` : ''}<span class="small muted">${list.length} open</span></button>
+    return head + `<div><button class="subj" data-act="opensubj" data-code="${esc(code)}" aria-expanded="${isOpen}">${pill(code)}<span style="flex:1" class="sub">${esc(s.title || '')}</span>${s.needsDetails ? '<span class="chip warn">Needs details</span>' : ''}${prefRank(f.id, code) ? `<span class="chip">${prefRank(f.id, code)} choice</span>` : ''}<span class="small muted">${list.length} open</span></button>
     ${isOpen ? `<div style="padding:6px 0 0 12px">${list.map(o => {
       const on = ui.ticked.includes(o.id); const after = cur.h + tickedHrs + (on ? 0 : hrs(o)); const clash = fixedClash(o, f);
       const blocked = !on && (after > cur.lim.cap || !!clash);
@@ -367,7 +370,7 @@ function meetingDialog(id) {
 }
 
 // ---------- Servicing ----------
-const SVC_COLS = [['college', 'College', 'select', () => S().colleges.map(c => c.code)], ['program', 'Program'], ['code', 'Subject', 'select', () => S().subjects.map(s => s.code)], ['count', 'No. of sections', 'number'], ['names', 'Section names'], ['students', 'Students each', 'number'], ['setting', 'Time setting', 'select', () => ['Open', 'Within', 'Fixed']], ['days', 'Days'], ['start', 'Start'], ['end', 'End'], ['building', 'Building'], ['contact', 'Contact person'], ['received', 'Date received', 'date']];
+const SVC_COLS = [['college', 'College', 'select', () => S().colleges.map(c => c.code)], ['program', 'Program'], ['code', 'Subject', 'combo'], ['count', 'No. of sections', 'number'], ['names', 'Section names'], ['students', 'Students each', 'number'], ['setting', 'Time setting', 'select', () => ['Open', 'Within', 'Fixed']], ['days', 'Days'], ['start', 'Start'], ['end', 'End'], ['building', 'Building'], ['contact', 'Contact person'], ['received', 'Date received', 'date']];
 TABLES.servicing = { title: 'Requests from other colleges', note: 'Time setting: Fixed means the college gave exact days and times. Within means it gave a window. Open means PLATE picks. Rooms are left to the receiving college.', filter: x => x.term === term(), add: () => ({ id: uid(), term: term(), college: 'CBS', program: '', code: 'STS103', count: 1, names: '', students: 45, setting: 'Open', days: '', start: '', end: '', building: '', contact: '', received: new Date().toISOString().slice(0, 10) }), cols: SVC_COLS };
 function viewServicing() {
   const reqs = S().servicing.filter(r => r.term === term());
@@ -439,7 +442,7 @@ function facultyProfile(id) {
     <div class="ats">${tile('Service', yrs == null ? 'Hire date not set' : yrs + (yrs === 1 ? ' year' : ' years'), f.hired ? 'since ' + f.hired.slice(0, 4) : '')}${tile('Specialization', specs[0] || 'Not set', specs.length > 1 ? '+' + (specs.length - 1) : '')}${tile('Preparations', plural(new Set(mine.map(o => o.code)).size, 'subject'))}${tile('Ends by', L.fmt(lim.latest))}
       ${tile('Consultation', cons.map(c => L.DAYS[c.day] + ' ' + L.fmt(c.start)).join(', ') || 'Not set yet')}${tile('Office hours', des.map(d => d.office).filter(Boolean).join('; ') || 'None')}${tile('Rank', f.rank || 'Not set', sameRank ? sameRank + ' of ' + act.length : '')}${tile('Status', f.status || 'Not set', sameStatus ? sameStatus + ' of ' + act.length : '')}</div>
   </div>
-  <div class="por" style="background:${bg || '#1e1b18'};color:${fg}">${f.photo ? `<img src="${f.photo}" alt="Portrait of ${esc(f.first)} ${esc(f.last)}">` : `<span>${esc(initials(f))}</span>`}<div class="porbtns"><label class="porbtn">${f.photo ? 'Change portrait' : 'Add a portrait'}<input type="file" accept="image/*" data-photo="${f.id}" hidden></label>${f.photo ? `<button class="porbtn" data-act="recrop" data-id="${f.id}">Adjust crop</button>` : ''}</div></div></section>
+  <div class="por" style="background:${bg || '#1e1b18'};color:${fg}">${f.photo ? `<img src="${f.photo}" alt="Portrait of ${esc(f.first)} ${esc(f.last)}">` : `<span>${esc(initials(f))}</span>`}<div class="porbtns"><label class="porbtn">${f.photo ? 'Change portrait' : 'Add a portrait'}<input type="file" accept="image/*" data-photo="${f.id}" hidden></label>${f.photo ? `<button class="porbtn" data-act="recrop" data-id="${f.id}">Adjust crop</button><button class="porbtn" data-act="delphoto" data-id="${f.id}">Remove</button>` : ''}</div></div></section>
   <div class="two">
     <section class="card"><div class="ch"><h2>This week</h2><span class="small muted">${plural(mine.length, 'class', 'classes')} · ${h} contact hrs${cons.length ? ' · ' + cons.reduce((a, c) => a + (c.end - c.start) / 60, 0) + ' consultation hrs' : ''}</span></div>${miniWeek(f)}</section>
     <section class="card"><div class="ch"><h2>Teaching</h2></div>
@@ -497,6 +500,34 @@ function isDarkLogo(url) {
     for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 40) continue; const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255; sum += 0.2126 * r + 0.7152 * gg + 0.0722 * b; sat += Math.max(r, gg, b) - Math.min(r, gg, b); cnt++; }
     ok(cnt > 0 && sum / cnt < 0.38 && sat / cnt < 0.35); }; img.onerror = () => ok(false); img.src = url; });
 }
+// A servicing request named a subject PLATE does not have yet: ask for its hours now, since they set the load.
+const guessDisc = c => /^CHEM/i.test(c) ? 'Chemistry' : /^PHYS/i.test(c) ? 'Physics' : /^(ENV|ES|EM|PEE|CES)/i.test(c) ? 'Environmental science' : /^(THESIS|RES|MOR)/i.test(c) ? 'Research' : /^(BIO|ZOO|BOT|MICRO|GEN|ECO|EVO|PHYSIO|ANA)/i.test(c) ? 'Biology' : 'General education';
+function newSubjectDialog(code, req) {
+  const sem = L.semOf(term());
+  dlg.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:14px"><h2>New subject: ${esc(code)}</h2>
+    <p class="small muted" style="margin:0">${esc(code)} is not in your subjects yet. Its hours decide how much load each section adds.</p>
+    <div class="form" style="grid-template-columns:1fr 1fr">
+      <label class="f" style="grid-column:1/-1">Title<input name="title" required></label>
+      <label class="f">Lecture hours a week<input name="lec" type="number" step="0.5" min="0" value="3"></label>
+      <label class="f">Lab hours a week<input name="lab" type="number" step="0.5" min="0" value="0"></label>
+      <label class="f">Units<input name="units" type="number" step="0.5" min="0" value="3"></label>
+      <label class="f">Discipline<select name="discipline">${Object.keys(PILL).map(d => `<option ${d === guessDisc(code) ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select></label>
+      <label class="f">Owning college<input name="college" value="${esc(req && req.college || '')}"></label>
+      <label class="f">Semester offered<select name="sem">${['1st', '2nd', 'Both', 'Summer'].map(v => `<option ${v === sem ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    </div>
+    <div class="row" style="justify-content:flex-end"><button class="btn quiet" value="later" formnovalidate>Fill in later</button><button class="btn main" value="save">Add subject</button></div></form>`;
+  dlg.onclose = () => {
+    dlg.onclose = null; const d = Object.fromEntries(new FormData(dlg.querySelector('form')));
+    const saved = dlg.returnValue === 'save';
+    update(s => {
+      if (s.subjects.some(x => x.code === code)) return;
+      s.subjects.push({ code, title: d.title || '', lec: +d.lec || 0, lab: +d.lab || 0, units: +d.units || 0, discipline: d.discipline, college: d.college, sem: d.sem, split: '', roomType: (+d.lab || 0) > 0 ? 'Lab or near-lab room' : 'Lecture', notes: saved ? '' : 'Needs details: check the hours.', ...(saved ? {} : { needsDetails: true }) });
+      syncOfferings(s);
+    }, 'Add subject ' + code);
+    toast(saved ? code + ' added to subjects.' : code + ' added with 3 lecture hours. Check its details under Term → Subjects.');
+  };
+  dlg.showModal();
+}
 // Portrait cropper: every portrait comes out 3:4 at 600 × 800, with a face guide so heads line up across the gallery.
 function cropPortrait(src, fid) {
   const W = 360, H = 480, OUT_W = 600, OUT_H = 800;
@@ -545,59 +576,46 @@ function shrink(file, max, type = 'image/jpeg') {
 }
 
 // ---------- Print ----------
-// One faculty program sheet (legal size, 8.5 × 13 in).
-function programSheet(f) {
-  const st = S().settings; const mine = termOfferings().filter(o => o.facultyId === f.id); const lim = L.limits(S(), f);
-  const rows = mine.flatMap(o => { const s = subj(o.code) || {}; const ms = o.meetings && o.meetings.length ? o.meetings : [null];
-    return ms.map((m, i) => `<tr><td>${i ? '' : esc(o.code)}</td><td>${i ? '' : esc(s.title || '')}</td><td>${esc(o.label)}${o.kind === 'svc' ? ' (' + esc(o.college) + ')' : ''}</td><td>${m ? L.DAYS[m.day] : ''}</td><td>${m ? L.fmt(m.start) + ' to ' + L.fmt(m.end) : 'To be set'}</td><td>${m ? esc(m.room || (o.kind === 'svc' ? 'Receiving college' : '')) : ''}</td><td>${i ? '' : (s.lec || 0)}</td><td>${i ? '' : (s.lab || 0)}</td><td>${i ? '' : (s.units || '')}</td></tr>`); }).join('');
-  const total = mine.reduce((a, o) => a + hrs(o), 0);
-  const cons = S().consult.filter(c => c.facultyId === f.id && c.term === term());
-  const consRows = cons.map(c => `<tr><td colspan="3">Consultation hours</td><td>${L.DAYS[c.day]}</td><td>${L.fmt(c.start)} to ${L.fmt(c.end)}</td><td colspan="4"></td></tr>`).join('');
-  const des = S().designations.filter(d => d.facultyId === f.id && d.title);
-  const meets = mine.flatMap(o => (o.meetings || []).map(m => ({ ...m, o }))).concat(cons.map(c => ({ ...c, cons: true })));
-  return doc('FACULTY PROGRAM', `
-    <table><tbody><tr><td>Name: <b>${esc(f.first)} ${f.mi ? esc(f.mi) + '. ' : ''}${esc(f.last)}${f.post ? ', ' + esc(f.post) : ''}</b></td><td>Status: ${esc(f.status)}</td><td>Rank: ${esc(f.rank)}</td></tr>
-    <tr><td colspan="3">Designation: ${des.map(d => esc(d.title) + ' (' + d.deload + ' hrs deloading)').join(', ') || 'None'}</td></tr></tbody></table><br>
-    <table><thead><tr><th>Code</th><th>Descriptive title</th><th>Section</th><th>Day</th><th>Time</th><th>Room</th><th>Lec</th><th>Lab</th><th>Units</th></tr></thead><tbody>${rows || '<tr><td colspan="9">No classes assigned.</td></tr>'}${consRows}</tbody></table>
-    <p>Total contact hours: <b>${total}</b> · Standard: ${lim.std} · Cap: ${lim.cap}</p>
-    ${meets.length ? printWeek(meets, 'room') : ''}
-    <div class="sig"><div class="sigbox"><span>Conforme:</span><div class="line"><b>${esc(f.first)} ${f.mi ? esc(f.mi) + '. ' : ''}${esc(f.last)}${f.post ? ', ' + esc(f.post) : ''}</b><br>Faculty</div></div>${['Prepared by', 'Noted by', 'Recommending approval', 'Approved by'].filter(k => st[k]).map(signatory).join('')}</div>`);
-}
-// Institutional header and footer, from the university's document template (edited under Term → Print).
+// ---------- Printing: the university's document template (legal size, Cambria) ----------
+const termParts = t => { const y = String(t).match(/(\d{4})\s*-\s*(\d{4})/); const s = L.semOf(t); return { ay: y ? y[1] + '–' + y[2] : '', sem: s === 'Summer' ? 'Summer' : s + ' Semester' }; };
+// Header and footer as laid out in the university template: name block with the seal and Bagong Pilipinas mark,
+// the college line with its logo, and the campus and contact footer.
 function instHeader() {
-  const p = S().printCfg, lg = S().logos;
-  const lines = String(p.header || '').split('\n').filter(x => x.trim());
-  return `<div class="ihead"><div class="ilogo">${lg.__left ? `<img src="${lg.__left}" alt="">` : ''}</div><div class="ilines">${lines.map((l, i) => `<div class="${/^\(/.test(l) ? 'iformer' : /state university/i.test(l) ? 'iuni' : i === lines.length - 1 ? 'icol' : ''}">${esc(l)}</div>`).join('')}</div><div class="ilogo">${lg.__right ? `<img src="${lg.__right}" alt="">` : ''}</div></div>`;
+  const h = String(S().printCfg.header || '').split('\n'); const [l1, l2, l3, l4] = [0, 1, 2, 3].map(i => esc((h[i] || '').trim()));
+  return `<div class="ihead"><div class="itop"><div class="iname"><div class="irep">${l1}</div><div class="iuni">${l2}</div><div class="iformer">${l3}</div></div>
+    <div class="imarks"><img src="img/seal.jpg" alt="Pampanga State University seal"><img src="img/bagong-pilipinas.png" alt="Bagong Pilipinas"></div></div>
+    <div class="icol"><img src="img/cas.png" alt="College of Arts and Sciences logo">${l4}</div></div>`;
 }
-function instFooter() { return `<div class="ifoot">${String(S().printCfg.footer || '').split('\n').filter(x => x.trim()).map((l, i) => `<div class="${i === 0 ? 'icampus' : ''}">${esc(l)}</div>`).join('')}</div>`; }
+function instFooter() {
+  const lines = String(S().printCfg.footer || '').split('\n').filter(x => x.trim());
+  const fmt = l => esc(l).split(' • ').map(seg => seg.replace(/^([^|]+\|)/, '<b>$1</b>')).join(' <b>•</b> ');
+  return `<div class="ifoot">${lines.map((l, i) => i === 0 ? `<div class="icampus">${esc(l).replace(/•/g, '<span>•</span>')}</div>` : `<div>${fmt(l)}</div>`).join('')}</div>`;
+}
 function printPanel() {
-  const p = S().printCfg, lg = S().logos;
-  const slot = (k, l) => `<div class="row"><button class="lg lgbig" data-act="logo" data-name="${k}" title="Upload ${l}">${lg[k] ? `<img src="${lg[k]}" alt="">` : 'Logo'}</button><span class="small sub">${l}${lg[k] ? ` · <button class="linkbtn" data-act="logodel" data-name="${k}">Remove</button>` : ''}</span></div>`;
-  return `<div class="cols"><section class="panel" style="flex:1"><h3>Header and footer on every printout</h3><p class="small muted" style="margin:0">Taken from the university's TOS template. One line per row. Paper is legal size, 8.5 × 13 in.</p>
-    ${slot('__left', 'Left logo (university seal)')}${slot('__right', 'Right logo (optional, such as the college or certification mark)')}
-    <label class="f">Header lines<textarea data-printcfg="header" rows="5">${esc(p.header)}</textarea></label>
-    <label class="f">Footer lines<textarea data-printcfg="footer" rows="4">${esc(p.footer)}</textarea></label></section>
-    <section class="panel" style="flex:1"><h3>Preview</h3><div class="print preview"><div class="sheet" style="min-height:0">${instHeader()}<div class="dtitle"><b>FACULTY PROGRAM</b><br>${esc(term())}</div><p style="height:120px"></p>${instFooter()}</div></div></section></div>`;
+  const p = S().printCfg;
+  return `<div class="cols"><section class="panel" style="flex:1"><h3>Header and footer on every printout</h3><p class="small muted" style="margin:0">From the university template: Cambria for the body, legal size (8.5 × 13 in). The seal, Bagong Pilipinas mark and college logo come from the template.</p>
+    <label class="f">Header lines (republic, university, former name, college)<textarea data-printcfg="header" rows="4">${esc(p.header)}</textarea></label>
+    <label class="f">Footer lines (campuses, then office and contact lines; text before "|" prints bold)<textarea data-printcfg="footer" rows="4">${esc(p.footer)}</textarea></label></section>
+    <section class="panel" style="flex:1.2"><h3>Preview</h3><div class="print preview"><div class="sheet" style="min-height:0">${instHeader()}<div class="dtitle"><b>Faculty Program</b></div><p style="height:100px"></p>${instFooter()}</div></div></section></div>`;
 }
 // One printed document: the header repeats at the top of every page, the footer at the bottom.
-function doc(title, body, sub) {
-  return `<div class="sheet"><table class="doc"><thead><tr><td>${instHeader()}</td></tr></thead><tfoot><tr><td><div class="footspace"></div></td></tr></tfoot><tbody><tr><td><div class="dtitle"><b>${esc(title)}</b><br>${esc(sub || term())}</div>${body}</td></tr></tbody></table><div class="sfoot">${instFooter()}</div></div>`;
+function doc(title, body, sub, tag) {
+  return `<div class="sheet"><table class="doc"><thead><tr><td>${instHeader()}</td></tr></thead><tfoot><tr><td><div class="footspace"></div></td></tr></tfoot><tbody><tr><td>${tag ? `<div class="dtag">${esc(tag)}</div>` : ''}<div class="dtitle"><b>${esc(title)}</b>${sub === false ? '' : `<br>${esc(sub || term())}`}</div>${body}</td></tr></tbody></table><div class="sfoot">${instFooter()}</div></div>`;
 }
 const printBox = (inner, preview) => `<div class="print${preview ? ' preview' : ''}">${inner}<div class="pfoot">${instFooter()}</div></div>`;
 function signatory(k) { const st = S().settings; const parts = (st[k] || '').split(/,\s*/); let n = parts.shift() || ''; while (parts.length && /^([A-Z]{2,5}|[A-Za-z]+\.[A-Za-z.]*|MSc|MA|MS|PhD|EdD|DPA)$/.test(parts[0])) n += ', ' + parts.shift(); return `<div class="sigbox"><span>${esc(k)}:</span><div class="line"><b>${esc(n)}</b><br>${esc(parts.join(', '))}</div></div>`; }
-// A timetable grid in 30-minute rows, the way schedules are posted on a door.
+// Timetable in 30-minute blocks, 7:00 AM to 6:00 PM, Monday to Saturday.
 // show: what each cell names besides the subject: 'room', 'faculty' or 'both'.
 function printWeek(meets, show) {
-  const R = L.rules(S().settings); const step = 30; const start = R.first;
-  const end = Math.max(17 * 60, ...meets.map(m => m.end)); const days = R.saturday && meets.some(m => m.day === 5) ? 6 : 5;
-  const taken = {}; let rows = '';
+  const step = 30, start = 7 * 60, end = 18 * 60, days = 6; const taken = {}; let rows = '';
+  const short = t => L.fmt(t).replace(/ (AM|PM)$/, '');
   for (let t = start; t < end; t += step) {
-    let tr = `<tr><th class="tcol">${L.fmt(t).replace(' ', '&nbsp;')}</th>`;
+    let tr = `<tr><th class="tcol">${short(t)}–${short(t + step)}</th>`;
     for (let d = 0; d < days; d++) {
       if (taken[d + ':' + t]) continue;
-      const m = meets.find(x => x.day === d && x.start <= t && t < x.end && (x.start === t || t === start));
+      const m = meets.find(x => x.day === d && x.start <= t && t < x.end && (x.start >= t || t === start));
       if (!m) { tr += '<td></td>'; continue; }
-      const span = Math.ceil((m.end - Math.max(m.start, t)) / step);
+      const span = Math.max(1, Math.ceil((Math.min(m.end, end) - t) / step));
       for (let k = 1; k < span; k++) taken[d + ':' + (t + k * step)] = 1;
       const who = m.cons ? '' : [show !== 'faculty' && (m.room || (m.o.kind === 'svc' ? m.o.college : '')), show !== 'room' && facOf(m.o.facultyId) && facOf(m.o.facultyId).last].filter(Boolean).join(' · ');
       tr += m.cons ? `<td rowspan="${span}" class="pc cons">Consultation</td>` : `<td rowspan="${span}" class="pc"><b>${esc(m.o.code)}${m.kind === 'lab' ? ' (lab)' : ''}</b><br>${esc(m.o.label)}${who ? '<br>' + esc(who) : ''}</td>`;
@@ -606,15 +624,46 @@ function printWeek(meets, show) {
   }
   return `<table class="pweek"><thead><tr><th class="tcol">Time</th>${L.DAYS.slice(0, days).map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
 }
+// The faculty program. copy: 'filing' (no conforme) or 'faculty' (with conforme).
+function programSheet(f, copy) {
+  const st = S().settings, T = term(), tp = termParts(T);
+  const mine = termOfferings().filter(o => o.facultyId === f.id).sort((a, b) => a.code.localeCompare(b.code) || a.label.localeCompare(b.label));
+  const lim = L.limits(S(), f);
+  const lec = mine.reduce((a, o) => a + (+(subj(o.code) || {}).lec || 0), 0), lab = mine.reduce((a, o) => a + (+(subj(o.code) || {}).lab || 0), 0);
+  const units = mine.reduce((a, o) => a + (+(subj(o.code) || {}).units || 0), 0), preps = new Set(mine.map(o => o.code)).size;
+  const cons = S().consult.filter(c => c.facultyId === f.id && c.term === T);
+  const des = S().designations.filter(d => d.facultyId === f.id && d.title);
+  const name = `${esc(f.first)} ${f.mi ? esc(f.mi) + '. ' : ''}${esc(f.last)}${f.post ? ', ' + esc(f.post) : ''}`;
+  const rows = mine.map(o => { const s = subj(o.code) || {}; const ms = (o.meetings || []).slice().sort((a, b) => a.day - b.day || a.start - b.start);
+    return `<tr><td>${esc(o.code)}</td><td>${esc(s.title || '')}</td><td>${esc(o.label)}${o.kind === 'svc' ? ' (' + esc(o.college) + ')' : ''}</td><td>${ms.map(m => L.DAYS[m.day]).join('<br>') || '—'}</td><td class="nw">${ms.map(m => L.fmt(m.start) + '–' + L.fmt(m.end)).join('<br>') || 'To be set'}</td><td>${ms.map(m => esc(m.room || (o.kind === 'svc' ? 'Receiving college' : '—'))).join('<br>')}</td><td class="c">${s.lec || 0}</td><td class="c">${s.lab || 0}</td><td class="c">${s.units || ''}</td></tr>`; }).join('');
+  const consRow = cons.length ? `<tr><td colspan="3"><i>Consultation hours</i></td><td>${cons.map(c => L.DAYS[c.day]).join('<br>')}</td><td class="nw">${cons.map(c => L.fmt(c.start) + '–' + L.fmt(c.end)).join('<br>')}</td><td colspan="4"></td></tr>` : '';
+  const meets = mine.flatMap(o => (o.meetings || []).map(m => ({ ...m, o }))).concat(cons.map(c => ({ ...c, cons: true })));
+  const signers = ['Prepared by', 'Noted by', 'Recommending approval', 'Approved by'].filter(k => st[k]).map(signatory).join('');
+  const conforme = `<div class="sigbox"><span>Conforme:</span><div class="line"><b>${name}</b><br>${esc(f.rank || 'Faculty')}</div></div>`;
+  const body = `<table class="pinfo"><tbody>
+      <tr><th>Name</th><td><b>${name}</b></td><th>Academic Year</th><td>${esc(tp.ay)}</td></tr>
+      <tr><th>Academic rank</th><td>${esc(f.rank || '')}</td><th>Semester</th><td>${esc(tp.sem)}</td></tr>
+      <tr><th>Status</th><td>${esc(f.status || '')}</td><th>Department</th><td>${esc(st.Department || '')}</td></tr>
+      <tr><th>Designation</th><td colspan="3">${des.map(d => esc(d.title) + (d.deload ? ' (' + d.deload + ' hrs deloading)' : '')).join('; ') || 'None'}</td></tr></tbody></table>
+    <table class="pclasses"><thead><tr><th>Code</th><th>Descriptive title</th><th>Section</th><th>Day</th><th>Time</th><th>Room</th><th class="c">Lec</th><th class="c">Lab</th><th class="c">Units</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="9">No classes assigned.</td></tr>'}${consRow}</tbody></table>
+    <table class="ptotals"><tbody><tr><th>Number of preparations</th><td>${preps}</td><th>Lecture hours</th><td>${lec}</td><th>Laboratory hours</th><td>${lab}</td><th>Total hours</th><td><b>${lec + lab}</b></td><th>Total units</th><td>${units}</td></tr></tbody></table>
+    ${printWeek(meets, 'room')}
+    <div class="sig${copy === 'faculty' ? '' : ' two'}">${copy === 'faculty' ? conforme : ''}${signers}</div>`;
+  return doc('Faculty Program', body, false, copy === 'faculty' ? "Faculty's copy" : 'Filing copy');
+}
+function programCopies(f) { return (ui.copy === 'filing' ? ['filing'] : ui.copy === 'faculty' ? ['faculty'] : ['filing', 'faculty']).map(c => programSheet(f, c)).join(''); }
+const copySwitch = () => `<div class="seg" role="group" aria-label="Which copy"><button data-act="copy" data-v="both" aria-pressed="${(ui.copy || 'both') === 'both'}">Both copies</button><button data-act="copy" data-v="filing" aria-pressed="${ui.copy === 'filing'}">Filing copy</button><button data-act="copy" data-v="faculty" aria-pressed="${ui.copy === 'faculty'}">Faculty's copy</button></div>`;
 function viewPrint(id) {
+  const note = '<p class="small muted" style="margin:6px 0 0">Filing copy: no conforme. Faculty\'s copy: with the conforme line for the faculty member to sign.</p>';
   if (id === 'all') {
     const fs = active().filter(f => termOfferings().some(o => o.facultyId === f.id)).sort((a, b) => a.last.localeCompare(b.last));
-    return `<div class="pagehead"><div><h1>All faculty programs</h1><p>${fs.length} programs · ${esc(term())} · legal size (8.5 × 13 in), one per page</p></div><div class="row"><a class="btn quiet" href="#faculty">Back</a><button class="btn main" data-act="printall">Print all</button></div></div>
-      ${printBox(fs.map(programSheet).join('') || '<p>No faculty member has classes this term.</p>', true)}`;
+    return `<div class="pagehead"><div><h1>All faculty programs</h1><p>${fs.length} faculty members · ${esc(term())} · legal size (8.5 × 13 in), one page per copy</p>${note}</div><div class="row">${copySwitch()}<a class="btn quiet" href="#faculty">Back</a><button class="btn main" data-act="printall">Print</button></div></div>
+      ${printBox(fs.map(programCopies).join('') || '<p>No faculty member has classes this term.</p>', true)}`;
   }
   const f = facOf(id); if (!f) return '<div class="empty">Choose a faculty member first.</div>';
-  return `<div class="pagehead"><div><h1>Faculty program</h1><p>${esc(fullName(f))} · ${esc(term())} · legal size (8.5 × 13 in)</p></div><div class="row"><a class="btn quiet" href="#faculty/${f.id}">Back</a><button class="btn main" data-act="print" data-id="${f.id}">Print</button></div></div>
-  ${printBox(programSheet(f), true)}`;
+  return `<div class="pagehead"><div><h1>Faculty Program</h1><p>${esc(fullName(f))} · ${esc(term())} · legal size (8.5 × 13 in)</p>${note}</div><div class="row">${copySwitch()}<a class="btn quiet" href="#faculty/${f.id}">Back</a><button class="btn main" data-act="print" data-id="${f.id}">Print</button></div></div>
+  ${printBox(programCopies(f), true)}`;
 }
 
 // ---------- Evaluation (locked) ----------
@@ -917,6 +966,8 @@ document.addEventListener('click', async e => {
   if (a === 'syncnow') syncNow();
   if (a === 'copyscript') { navigator.clipboard.writeText(APPS_SCRIPT).then(() => toast('Script copied.'), () => toast('Select the script and copy it.')); }
   if (a === 'cmd') openCommand();
+  if (a === 'copy') { ui.copy = b.dataset.v; render(); }
+  if (a === 'delphoto' && confirm('Remove this portrait? The initials will show instead. You can undo this.')) update(s => { s.faculty.find(f => f.id === id).photo = ''; }, 'Remove portrait');
   if (a === 'recrop') cropPortrait(facOf(id).photo, id);
   if (a === 'ffilter') { ui.ffilter = b.dataset.v; render(); }
   if (a === 'editfac') editDialog(id);
@@ -932,6 +983,8 @@ document.addEventListener('click', async e => {
 document.addEventListener('input', e => { if (e.target.hasAttribute('data-lsearch')) { ui.lq = e.target.value; render(); } });
 document.addEventListener('change', async e => {
   const t = e.target;
+  if (t.dataset.coll === 'servicing' && t.dataset.k === 'code') { t.value = t.value.trim().toUpperCase(); if (t.value && !subj(t.value)) newSubjectDialog(t.value, S().servicing[+t.dataset.i]); }
+  if (t.dataset.coll === 'subjects' && ['title', 'lec', 'lab', 'units'].includes(t.dataset.k)) { const sj = S().subjects[+t.dataset.i]; if (sj && sj.needsDetails) { delete sj.needsDetails; sj.notes = String(sj.notes || '').replace(/^Needs details[^.]*\.\s*/, ''); } }
   if (t.dataset.coll) { const c = t.dataset.coll, i = +t.dataset.i, k = t.dataset.k; update(s => { s[c][i][k] = t.type === 'number' ? (t.value === '' ? '' : +t.value) : t.value; if (c === 'sections' || c === 'servicing' || c === 'curriculum' || c === 'subjects') syncOfferings(s); }, 'Edit ' + c); }
   else if (t.dataset.setting) update(s => { s.settings[t.dataset.setting] = t.value; }, 'Edit rule');
   else if (t.dataset.fac) update(s => { s.faculty.find(f => f.id === t.dataset.fac)[t.dataset.k] = t.value; }, 'Edit faculty');

@@ -1,3 +1,10 @@
+@font-face { font-family: Caladea; src: url(fonts/caladea-400.woff2) format('woff2'); font-weight: 400; }
+@font-face { font-family: Caladea; src: url(fonts/caladea-700.woff2) format('woff2'); font-weight: 700; }
+@font-face { font-family: Caladea; src: url(fonts/caladea-400i.woff2) format('woff2'); font-weight: 400; font-style: italic; }
+@font-face { font-family: Metropolis; src: url(fonts/metropolis-300.woff2) format('woff2'); font-weight: 300; }
+@font-face { font-family: Metropolis; src: url(fonts/metropolis-400.woff2) format('woff2'); font-weight: 400; }
+@font-face { font-family: Metropolis; src: url(fonts/metropolis-700.woff2) format('woff2'); font-weight: 700; }
+@font-face { font-family: Marcellus; src: url(fonts/marcellus.woff2) format('woff2'); font-weight: 400; }
 @font-face { font-family: Inter; src: url(fonts/inter.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: Archivo; src: url(fonts/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
 :root {
@@ -118,7 +125,23 @@ dialog::backdrop { background: rgba(0,0,0,0.6); }
 .hex text { fill: var(--tx2); font-size: 11px; }
 
 /* Print: legal size (8.5 × 13 in), the paper used for school forms */
-.print { display: none; font-size: 12px; }
+.print { display: none; font: 10pt/1.3 Cambria, Caladea, Georgia, serif; color: #000; }
+.ihead { font-family: Metropolis, Arial, sans-serif; margin-bottom: 10px; }
+.itop { display: flex; justify-content: space-between; align-items: center; }
+.irep { font-weight: 300; font-size: 11pt; color: #262626; }
+.iuni { font-family: Marcellus, 'Times New Roman', serif; font-size: 20pt; color: #262626; line-height: 1.15; }
+.iformer { font-weight: 300; font-size: 11pt; color: #404040; }
+.imarks { display: flex; align-items: center; gap: 6px; } .imarks img { height: 0.85in; width: auto; }
+.icol { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14pt; color: #404040; margin-top: 4px; padding-bottom: 6px; border-bottom: 1px solid #a6a6a6; }
+.icol img { width: 0.41in; height: 0.41in; }
+.ifoot { font-family: Metropolis, Arial, sans-serif; border-top: 1px solid #a6a6a6; padding-top: 4px; text-align: center; font-size: 8pt; line-height: 1.45; color: #000; }
+.ifoot .icampus { color: #8e1e2b; font-weight: 700; }
+.dtitle { text-align: center; margin: 2px 0 10px; font-size: 14pt; }
+.dtag { text-align: right; font-size: 8pt; font-style: italic; color: #404040; }
+.print .pinfo th, .print .ptotals th { background: #f2f2f2; font-weight: 700; white-space: nowrap; width: 1%; }
+.print .pinfo, .print .pclasses, .print .ptotals { margin-bottom: 8px; }
+.print td.c, .print th.c { text-align: center; } .print td.nw { white-space: nowrap; }
+.print .ptotals td { text-align: center; font-size: 11pt; }
 .print.preview { display: block; }
 .print.preview .sheet { background: #fff; color: #000; width: 8.5in; max-width: 100%; min-height: 13in; padding: 0.5in; margin: 0 auto 24px; box-sizing: border-box; border-radius: 4px; }
 .print table { width: 100%; border-collapse: collapse; }
@@ -127,29 +150,20 @@ dialog::backdrop { background: rgba(0,0,0,0.6); }
 .print .sig { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 24px; margin-top: 10px; break-inside: avoid; font-size: 11px; }
 .print .line { border-top: 1px solid #000; padding-top: 3px; margin-top: 22px; }
 .print .pweek { margin-top: 12px; table-layout: fixed; font-size: 10px; }
-.print .pweek th, .print .pweek td { padding: 0 4px; height: 11px; line-height: 11px; }
+.print .pweek th, .print .pweek td { padding: 0 4px; height: 16px; line-height: 14px; font-size: 8.5pt; }
 .print .pweek .pc { line-height: 1.15 !important; }
-.print .pweek .tcol { width: 62px; white-space: nowrap; font-weight: 400; }
+.print .pweek .tcol { width: 74px; white-space: nowrap; font-weight: 400; font-size: 8pt; }
 .print .pweek .pc { background: #eee; line-height: 1.25; }
 .print .pweek .pc.cons { background: #fff; font-style: normal; color: #444; }
 .print table.doc { border: 0; }
 .print table.doc > thead > tr > td, .print table.doc > tfoot > tr > td, .print table.doc > tbody > tr > td { border: 0; padding: 0; }
-.ihead { display: grid; grid-template-columns: 72px 1fr 72px; align-items: center; gap: 12px; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 2px solid #000; }
-.ilogo { height: 64px; display: flex; align-items: center; justify-content: center; } .ilogo img { max-height: 64px; max-width: 72px; }
-.ilines { text-align: center; line-height: 1.3; font-size: 11px; }
-.ilines .iuni { font-size: 15px; font-weight: 700; letter-spacing: .02em; }
-.ilines .iformer { font-size: 10px; font-style: italic; }
-.ilines .icol { font-size: 13px; font-weight: 700; margin-top: 2px; }
-.dtitle { text-align: center; margin: 4px 0 12px; }
-.ifoot { border-top: 1px solid #000; padding-top: 4px; text-align: center; font-size: 9px; line-height: 1.4; }
-.ifoot .icampus { font-weight: 700; letter-spacing: .02em; }
-.footspace { height: 0.75in; }
+.footspace { height: 0.7in; }
 .pfoot { display: none; }
 .print.preview .sheet { display: flex; flex-direction: column; } .print.preview .sheet > table.doc { flex: 1; } .print.preview .footspace { display: none; }
 .lgbig { width: 64px; height: 64px; font-size: 11px; }
 textarea[data-printcfg] { font-size: 13px; }
 @media print {
-  @page { size: 8.5in 13in; margin: 0.5in; }
+  @page { size: 8.5in 13in; margin: 0.45in 0.85in 0.3in; }
   html, body { background: #fff !important; color: #000; }
   header.top, main > :not(.print), .toast, dialog { display: none !important; }
   main { padding: 0; max-width: none; }
@@ -280,3 +294,7 @@ dialog.side { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(6
 .gname { font-size: 16px; font-weight: 600; }
 .gspec { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1100px) { .hero, .two, .three { grid-template-columns: 1fr; } .ats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.print .pinfo td { width: 40%; }
+.print .sig.two { grid-template-columns: repeat(2, 1fr); }
+.av { overflow: hidden; } .av img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
