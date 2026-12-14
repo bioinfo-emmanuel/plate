@@ -315,3 +315,4 @@ dialog .av { width: 28px; height: 28px; font-size: 11px; vertical-align: middle;
 .ulogo img { width: 100%; height: 100%; object-fit: contain; }
 .ccard { border-top: 3px solid var(--cc, var(--line)); }
 .ccname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.edit .ulogo { width: 36px; height: 36px; border-radius: 10px; }

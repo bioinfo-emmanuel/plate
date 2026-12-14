@@ -134,7 +134,7 @@ const TABLES = {
     cols: [['code', 'Code'], ['title', 'Title'], ['lec', 'Lec hrs', 'number'], ['lab', 'Lab hrs', 'number'], ['units', 'Units', 'number'], ['discipline', 'Discipline', 'select', () => Object.keys(PILL)], ['college', 'Owning college'], ['sem', 'Semester', 'select', () => ['1st', '2nd', 'Both', 'Summer']], ['split', 'Lab split'], ['notes', 'Notes']] },
   rooms: { title: 'Rooms', note: 'Only rooms for your own classes. Servicing classes are roomed by the receiving college.', add: () => ({ code: '', building: '', floor: '1', type: 'Lecture', capacity: 40, nearLab: 'NA', cooling: '', hot: '', exams: 'Yes', notes: '' }),
     cols: [['code', 'Room'], ['building', 'Building'], ['floor', 'Floor'], ['type', 'Type', 'select', () => ['Lecture', 'Lab']], ['capacity', 'Capacity', 'number'], ['nearLab', 'Near which lab'], ['cooling', 'Cooling'], ['hot', 'Hot hours'], ['exams', 'Exams', 'select', () => ['Yes', 'No']], ['notes', 'Notes']] },
-  colleges: { title: 'Colleges', add: () => ({ code: '', name: '', hex: '#888888', contact: '', email: '' }), cols: [['code', 'Code'], ['name', 'Full name'], ['hex', 'Color', 'color'], ['contact', 'Contact person'], ['email', 'Contact email']] },
+  colleges: { title: 'Colleges', note: 'Click a logo square to upload the college logo; it shows on the Servicing page.', add: () => ({ code: '', name: '', hex: '#888888', contact: '', email: '' }), cols: [['logo', 'Logo', 'logo'], ['code', 'Code'], ['name', 'Full name'], ['hex', 'Color', 'color'], ['contact', 'Contact person'], ['email', 'Contact email']] },
   walks: { title: 'Walking minutes', note: 'Back-to-back classes in different buildings need at least this gap.', add: () => ({ a: '', b: '', min: 5 }), cols: [['a', 'From building'], ['b', 'To building'], ['min', 'Minutes', 'number']] },
   curriculum: { title: 'Curriculum', note: 'Classification follows the CHED CMO terms.', add: () => ({ program: 'BS Biology', year: '2018', level: '1', sem: '1st', code: '', cls: '', pre: '', co: '' }),
     cols: [['program', 'Program'], ['year', 'Curriculum year'], ['level', 'Year level'], ['sem', 'Semester', 'select', () => ['1st', '2nd', 'Summer']], ['code', 'Subject code'], ['cls', 'Classification'], ['pre', 'Prerequisites'], ['co', 'Co-requisites']] },
@@ -145,6 +145,7 @@ function editTable(name, extraFilter) {
   const cell = (r, i, [k, label, type, opts]) => {
     const a = `data-coll="${name}" data-i="${i}" data-k="${k}" aria-label="${esc(label)}"`;
     if (type === 'select') { const o = opts(); if (r[k] && !o.includes(String(r[k]))) o.unshift(String(r[k])); return `<select ${a}>${o.map(v => `<option ${String(r[k]) === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`; }
+    if (type === 'logo') return name === 'colleges' ? `<span style="--cc:${esc(r.hex || '#3a3530')}">${unitLogo('college:' + r.code, r.code || '?')}</span>` : unitLogo('unit:' + r.unit, r.unit || '?');
     if (type === 'combo') return `<input ${a} list="subjcodes" value="${esc(r[k])}" style="width:130px" autocomplete="off">`;
     return `<input ${a} type="${type || 'text'}" value="${esc(r[k])}"${type === 'number' ? ' step="0.5" min="0" style="width:84px"' : ''}>`;
   };
@@ -362,7 +363,7 @@ function meetingDialog(id) {
         <td><button type="button" class="btn quiet sm danger" data-mdel="${i}">Remove</button></td></tr>${iss.length ? `<tr><td colspan="6"><ul class="issues">${iss.map(x => `<li class="${x.level === 'error' ? 'err' : 'warn'}">${esc(x.text)}</li>`).join('')}</ul></td></tr>` : ''}`;
       }).join('')}</tbody></table>
       <div class="row"><button type="button" class="btn sm" data-madd>Add session</button><button type="button" class="btn sm quiet" data-mauto>Let PLATE place it</button>
-      ${(+(subj(o.code) || {}).lec || 0) >= 2 ? `<button type="button" class="btn sm quiet" data-msplit>${o.lecSplit ? 'Join lecture into one straight session' : `Split lecture into two ${(+(subj(o.code) || {}).lec) / 2}-hour sessions`}</button>` : ''}</div>
+      ${(+(subj(o.code) || {}).lec || 0) >= 2 ? `<button type="button" class="btn sm quiet" data-msplit>${L.isSplit(subj(o.code), o) ? 'Join lecture into one straight session' : `Split lecture into two ${(+(subj(o.code) || {}).lec) / 2}-hour sessions`}</button>` : ''}</div>
       <div class="row" style="justify-content:flex-end"><button class="btn quiet" value="cancel">Cancel</button><button class="btn main" value="save">Save</button></div></form>`;
   };
   draw();
@@ -374,7 +375,7 @@ function meetingDialog(id) {
     if (t.dataset.msplit != null) {
       const lecH = +(subj(o.code) || {}).lec || 0; const lecs = draft.filter(m => m.kind === 'lec'); const first = lecs.sort((x, y) => x.day - y.day || x.start - y.start)[0];
       for (let i = draft.length - 1; i >= 0; i--) if (draft[i].kind === 'lec') draft.splice(i, 1);
-      if (!o.lecSplit) { o.lecSplit = true; if (first) { const half = lecH * 30; draft.unshift({ ...first, end: first.start + half });
+      if (!L.isSplit(subj(o.code), o)) { o.lecSplit = true; if (first) { const half = lecH * 30; draft.unshift({ ...first, end: first.start + half });
         // put the second half at the same time on another day where it fits; if none, it waits under Needs times
         const probe = { ...o, meetings: draft }; const shadow = { ...S(), offerings: S().offerings.map(x => x.id === o.id ? probe : x) };
         for (const dd of [2, 1, 3, 4].map(k => (first.day + k) % 5)) { const other = { ...first, day: dd, end: first.start + half }; if (!L.checkMeeting(shadow, probe, other).some(x => x.level === 'error')) { draft.splice(1, 0, other); break; } } } }
@@ -387,15 +388,15 @@ function meetingDialog(id) {
       if (r.failed.length) toast('No time works for every rule. Place it by hand and check the warnings.'); else { draft.splice(0, draft.length, ...c.meetings); draw(); }
     }
   };
-  const splitBefore = !!o.lecSplit;
-  dlg.onclose = () => { const now = !!o.lecSplit; o.lecSplit = splitBefore; if (dlg.returnValue === 'save') update(() => { o.meetings = draft; o.lecSplit = now; }, now !== splitBefore ? (now ? 'Split lecture' : 'Join lecture') : 'Change times'); dlg.onchange = dlg.onclick = dlg.onclose = null; };
+  const splitBefore = o.lecSplit;
+  dlg.onclose = () => { const now = o.lecSplit; if (splitBefore == null) delete o.lecSplit; else o.lecSplit = splitBefore; if (dlg.returnValue === 'save') update(() => { o.meetings = draft; if (now == null) delete o.lecSplit; else o.lecSplit = now; }, now !== splitBefore ? (now ? 'Split lecture' : 'Join lecture') : 'Change times'); dlg.onchange = dlg.onclick = dlg.onclose = null; };
   dlg.showModal();
 }
 
 // ---------- Servicing ----------
 const SVC_COLS = [['college', 'College', 'select', () => S().colleges.map(c => c.code)], ['program', 'Program'], ['code', 'Subject', 'combo'], ['count', 'No. of sections', 'number'], ['names', 'Section names or ranges'], ['students', 'Students each', 'number'], ['setting', 'Time setting', 'select', () => ['Open', 'Within', 'Fixed']], ['days', 'Days'], ['start', 'Start'], ['end', 'End'], ['building', 'Building'], ['contact', 'Contact person'], ['received', 'Date received', 'date']];
-TABLES.providers = { title: 'Units that teach our sections', note: 'Subjects in your sections\' curricula that the department does not teach become incoming classes. Codes starting with these prefixes go to the unit (first match wins). Hours: weekly hours of each class. Days: Saturday or Weekdays.', add: () => ({ prefixes: '', unit: '', hours: 3, days: 'Weekdays', contact: '' }),
-  cols: [['prefixes', 'Code prefixes'], ['unit', 'Unit'], ['hours', 'Hours a week', 'number'], ['days', 'Days', 'select', () => ['Weekdays', 'Saturday']], ['contact', 'Contact email']] };
+TABLES.providers = { title: 'Units that teach our sections', note: 'Click a logo square to upload the unit\'s logo. Subjects in your sections\' curricula that the department does not teach become incoming classes. Codes starting with these prefixes go to the unit (first match wins). Hours: weekly hours of each class. Days: Saturday or Weekdays.', add: () => ({ prefixes: '', unit: '', hours: 3, days: 'Weekdays', contact: '' }),
+  cols: [['logo', 'Logo', 'logo'], ['prefixes', 'Code prefixes'], ['unit', 'Unit'], ['hours', 'Hours a week', 'number'], ['days', 'Days', 'select', () => ['Weekdays', 'Saturday']], ['contact', 'Contact email']] };
 TABLES.servicing = { title: 'Requests from other colleges', note: 'Section names: leave blank and PLATE numbers the sections (CBS-STS 01, 02 …); fill them in later and they keep their faculty and times. Ranges work: BSA 1A-1F, BSBA 1A-1J. A split works: BSA x6, BSBA x10. A pasted list works too. Time setting: Fixed means the college gave exact days and times. Within means it gave a window. Open means PLATE picks. Rooms are left to the receiving college.', filter: x => x.term === term(), add: () => ({ id: uid(), term: term(), college: 'CBS', program: '', code: 'STS103', count: 1, names: '', students: 45, setting: 'Open', days: '', start: '', end: '', building: '', contact: '', received: new Date().toISOString().slice(0, 10) }), cols: SVC_COLS };
 function viewServicing(sub) {
   const view = sub === 'incoming' ? 'incoming' : 'outgoing';
@@ -646,9 +647,10 @@ function distributeDialog(code) {
 // Lectures used to be split into 1.5-hour halves by default. Join those into one straight session once:
 // in place when the joined time breaks no rule, otherwise the lecture goes back to Needs times for Generate.
 function joinOldSplits(s) {
+  splitPureLectures(s);
   if (s.joinedLectures) return; let changed = 0;
   for (const o of s.offerings) {
-    if (o.lecSplit) continue; const lecs = (o.meetings || []).filter(m => m.kind === 'lec'); if (lecs.length < 2) continue;
+    if (o.lecSplit || !((+(L.bySubject(s)[o.code] || {}).lab || 0) > 0)) continue; const lecs = (o.meetings || []).filter(m => m.kind === 'lec'); if (lecs.length < 2) continue;
     const lecMins = (+(L.bySubject(s)[o.code] || {}).lec || 0) * 60; if (!lecMins) continue;
     const first = lecs.slice().sort((x, y) => x.day - y.day || x.start - y.start)[0];
     const rest = (o.meetings || []).filter(m => m.kind !== 'lec');
@@ -658,6 +660,20 @@ function joinOldSplits(s) {
     changed++;
   }
   s.joinedLectures = true; if (changed) persist();
+}
+// Lecture-only classes that were joined into one 3-hour session go back to two sessions once: the first half keeps
+// the time, the second goes to the same time on another day where it fits, or waits under Needs times.
+function splitPureLectures(s) {
+  if (s.splitPureLec) return; let changed = 0; const sj = L.bySubject(s);
+  for (const o of s.offerings) {
+    const sub = sj[o.code]; if (!sub || o.kind === 'in' || o.lecSplit != null || (+sub.lab || 0) > 0 || (+sub.lec || 0) < 2) continue;
+    const lecs = (o.meetings || []).filter(m => m.kind === 'lec'); if (lecs.length !== 1 || lecs[0].end - lecs[0].start < (+sub.lec) * 60) continue;
+    const half = (+sub.lec) * 30, first = { ...lecs[0], end: lecs[0].start + half };
+    o.meetings = [first].concat((o.meetings || []).filter(m => m.kind !== 'lec'));
+    for (const dd of [2, 1, 3, 4].map(k => (first.day + k) % 5)) { const other = { ...first, day: dd }; if (!L.checkMeeting(s, o, other).some(x => x.level === 'error')) { o.meetings.splice(1, 0, other); break; } }
+    changed++;
+  }
+  s.splitPureLec = true; if (changed) persist();
 }
 // Portrait cropper: every portrait comes out 3:4 at 600 × 800, with a face guide so heads line up across the gallery.
 function cropPortrait(src, fid) {

@@ -7,8 +7,11 @@ assert.equal(toMin('7:00 AM'), 420); assert.equal(toMin('12:00 PM'), 720); asser
 assert.deepEqual(parseDays('Mon to Thu'), [0, 1, 2, 3]); assert.deepEqual(parseDays('Tue and Thu'), [1, 3]); assert.deepEqual(parseDays('Mon, Wed'), [0, 2]);
 assert.deepEqual(parseBlocks('Tue after 3:00 PM'), [{ day: 1, start: 900, end: 1440 }]);
 assert.deepEqual(parseBlocks('Tue and Thu 8:00 to 11:00 AM'), [{ day: 1, start: 480, end: 660 }, { day: 3, start: 480, end: 660 }]);
-assert.deepEqual(sessionPlan({ lec: 3, lab: 6 }).map(s => s.mins), [180, 180, 180]);
+assert.deepEqual(sessionPlan({ lec: 3, lab: 6 }).map(s => s.mins), [180, 180, 180]); // lecture of a lab subject: straight
 assert.deepEqual(sessionPlan({ lec: 3, lab: 6 }, { lecSplit: true }).map(s => s.mins), [90, 90, 180, 180]);
+assert.deepEqual(sessionPlan({ lec: 3, lab: 0 }).map(s => s.mins), [90, 90]); // lecture-only (STS): two sessions
+assert.deepEqual(sessionPlan({ lec: 2, lab: 0 }).map(s => s.mins), [60, 60]); // thesis
+assert.deepEqual(sessionPlan({ lec: 3, lab: 0 }, { lecSplit: false }).map(s => s.mins), [180]); // joined by hand
 assert.deepEqual(sessionPlan({ lec: 2, lab: 3 }).map(s => s.mins), [120, 180]);
 
 const S = JSON.parse(readFileSync(new URL('./seed.json', import.meta.url)));
@@ -37,14 +40,15 @@ assert.equal(loadOf(S, lz.id, T), 18);
 // designated faculty (Lozano, Program Chair) are never placed in the science or chemistry lab
 for (const o of [a, b]) for (const m of o.meetings) assert.ok(!['CAS-SCI LAB', 'CAS-CHEMLAB'].includes(m.room), o.code + ' put in ' + m.room);
 assert.ok(checkMeeting(S, a, { kind: 'lab', day: 4, start: 420, end: 600, room: 'CAS-SCI LAB' }, 99).some(x => /far from the office/.test(x.text) && x.level === 'warn'));
-// a straight 3-hour lecture that fits nowhere is split, only then
-const tight = { id: 'tight', last: 'Tight', first: 'T', status: 'Permanent', quals: [], unavailable: 'Mon 8:30 AM to 6:00 PM; Wed 8:30 AM to 6:00 PM; Tue, Thu, Fri, Sat 7:00 AM to 6:00 PM', active: 'Yes' };
+// a straight lecture (subject with a lab) that fits nowhere is split, only then
+S.subjects.push({ code: 'TST101', title: 'Test', lec: 3, lab: 3, units: 4, discipline: 'Biology', college: 'CAS' });
+const tight = { id: 'tight', last: 'Tight', first: 'T', status: 'Permanent', quals: [], unavailable: 'Mon 8:30 AM to 6:00 PM; Wed 8:30 AM to 6:00 PM; Fri 10:00 AM to 6:00 PM; Tue, Thu, Sat 7:00 AM to 6:00 PM', active: 'Yes' };
 S.faculty.push(tight);
-const sts = { id: 'o9', term: T, code: 'STS103', kind: 'own', sectionId: 's9', label: 'BIO 9A', students: 30, facultyId: 'tight', meetings: [] };
-S.offerings.push(sts);
+const tst = { id: 'o9', term: T, code: 'TST101', kind: 'own', sectionId: 's9', label: 'BIO 9A', students: 30, facultyId: 'tight', meetings: [] };
+S.offerings.push(tst);
 const r2 = generate(S, T);
-assert.ok(r2.split.includes(sts) && sts.lecSplit && sts.meetings.length === 2 && sts.meetings.every(m => m.end - m.start === 90), 'split only to fit');
-S.offerings.splice(S.offerings.indexOf(sts), 1); S.faculty.pop();
+assert.ok(r2.split.includes(tst) && tst.lecSplit && tst.meetings.filter(m => m.kind === 'lec').length === 2, 'split only to fit');
+S.offerings.splice(S.offerings.indexOf(tst), 1); S.faculty.pop(); S.subjects.pop();
 // incoming classes: our sections' subjects that other units teach get held slots that fit the section's week
 S.providers = [{ prefixes: 'NSTP', unit: 'NSTP Office', hours: 3, days: 'Saturday' }, { prefixes: 'PE', unit: 'COE', hours: 2, days: 'Weekdays' }, { prefixes: 'ETHICS', unit: 'CSSP', hours: 3, days: 'Weekdays' }, { prefixes: 'DALFIL', unit: 'CAS Language', hours: 3, days: 'Weekdays' }];
 const inc2 = incomingSubjects(S, S.sections[0], 'BIO 2A' && '2nd');

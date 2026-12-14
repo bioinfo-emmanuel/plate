@@ -104,10 +104,12 @@ export function sessionsMissing(subject, o) {
   for (const k of ['lec', 'lab']) { let covered = have(k); for (const p of plan.filter(x => x.kind === k)) { if (covered >= p.mins) covered -= p.mins; else { out.push(p); covered = 0; } } }
   return out;
 }
-// Lectures run straight by default (3 hrs in one sitting); a class marked split meets in 1.5-hour halves.
+// Lecture-only subjects (STS, thesis …) meet in two sessions by default; the lecture of a subject with a lab runs
+// straight. A class can be split or joined by hand (o.lecSplit true / false), which overrides the default.
+export function isSplit(subject, o) { return o && o.lecSplit != null ? !!o.lecSplit : !((+(subject || {}).lab || 0) > 0); }
 export function sessionPlan(subject, o) {
   const out = []; const lec = +subject.lec || 0, lab = +subject.lab || 0;
-  const lecParts = o && o.lecSplit && lec >= 2 ? (lec === 4.5 ? [1.5, 1.5, 1.5] : [lec / 2, lec / 2]) : lec > 0 ? [lec] : [];
+  const lecParts = isSplit(subject, o) && lec >= 2 ? (lec === 4.5 ? [1.5, 1.5, 1.5] : [lec / 2, lec / 2]) : lec > 0 ? [lec] : [];
   let labParts = [];
   if (subject.split) labParts = String(subject.split).split('+').map(Number).filter(Boolean);
   else if (lab > 0) { let left = lab; while (left > 0) { const p = Math.min(3, left); labParts.push(p); left -= p; } }
@@ -212,7 +214,7 @@ export function generate(state, term) {
     const attempt = () => { o.meetings = before.slice(); for (const sess of left(o)) { const best = bestSlot(state, o, sess, R); if (!best) return false; o.meetings.push(best); } return true; };
     let ok = attempt();
     // a straight lecture that fits nowhere is split into halves, only when that makes it fit
-    if (!ok && !o.lecSplit && (+s.lec || 0) >= 2 && !before.some(m => m.kind === 'lec')) { o.lecSplit = true; ok = attempt(); if (ok) splitNow.push(o); else o.lecSplit = false; }
+    if (!ok && !isSplit(s, o) && (+s.lec || 0) >= 2 && !before.some(m => m.kind === 'lec')) { const was = o.lecSplit; o.lecSplit = true; ok = attempt(); if (ok) splitNow.push(o); else if (was == null) delete o.lecSplit; else o.lecSplit = was; }
     if (!ok) { o.meetings = before; failed.push(o); }
   }
   return { placed: todo.length - failed.length, failed, split: splitNow };
