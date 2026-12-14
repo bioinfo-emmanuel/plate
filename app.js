@@ -414,7 +414,7 @@ function facultyProfile(id) {
   const s = S(), T = term(), h = L.loadOf(s, f.id, T), lim = L.limits(s, f);
   const mine = termOfferings().filter(o => o.facultyId === f.id);
   const des = s.designations.filter(d => d.facultyId === f.id);
-  const edu = s.education.filter(e => e.facultyId === f.id).sort((a, b) => (+b.year || 0) - (+a.year || 0));
+  const edu = s.education.filter(e => e.facultyId === f.id).sort((a, b) => degreeLevel(b.degree) - degreeLevel(a.degree) || (+b.year || 0) - (+a.year || 0));
   const aff = s.affiliations.filter(e => e.facultyId === f.id);
   const ach = s.achievements.filter(e => e.facultyId === f.id).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const act = active(); const sameRank = f.rank ? act.filter(x => x.rank === f.rank).length : 0; const sameStatus = f.status ? act.filter(x => x.status === f.status).length : 0;
@@ -430,7 +430,7 @@ function facultyProfile(id) {
   <section class="hero" aria-labelledby="pname"><div style="min-width:0">
     <h1 class="pname" id="pname">${esc(f.first)} ${f.mi ? esc(f.mi) + '. ' : ''}${esc(f.last)}${f.post ? ', ' + esc(f.post) : ''}</h1>
     <div class="prole">${esc([f.rank, f.status || 'Status not set'].filter(Boolean).join(' · '))}${des.filter(d => d.title).map(d => `<span class="chipd">${esc(d.title)}</span>`).join('')}</div>
-    <div class="edu">${edu.length ? edu.map(e => `<div><button class="lg" data-act="logo" data-name="${esc(e.school)}" title="Upload the ${esc(e.school)} logo">${logo(e.school)}</button><b>${esc(e.degree)}</b> ${esc(e.school)}${e.year ? `<span class="muted"> · ${esc(e.year)}</span>` : ''}</div>`).join('') : `<div class="muted">No education recorded. <button class="linkbtn" data-act="rec" data-coll="education" data-fid="${f.id}">Add a degree</button></div>`}</div>
+    <div class="edu">${edu.length ? edu.map(e => `<div><button class="lg ${s.logos[e.school] ? 'has' : ''} ${(s.logoMeta[e.school] || {}).dark ? 'ondark' : ''}" data-act="logo" data-name="${esc(e.school)}" title="Upload the ${esc(e.school)} logo">${logo(e.school)}</button><button class="degree" data-act="rec" data-coll="education" data-rid="${e.id}" title="${esc(e.thesis ? 'Thesis: ' + e.thesis + ' · ' : '')}Click to edit"><b>${esc(e.degree)}</b>${e.major ? `<span class="sub">, ${esc(e.major)}</span>` : ''}<span class="muted"> · </span>${esc(e.school)}${e.year ? `<span class="muted"> · ${esc(e.year)}</span>` : ''}</button></div>`).join('') : `<div class="muted">No education recorded. <button class="linkbtn" data-act="rec" data-coll="education" data-fid="${f.id}">Add a degree</button></div>`}</div>
     <div class="kpis"><div><div class="kv">${h} <span class="kvs">of ${lim.std} hrs</span></div><div class="kl">Load, ${esc(T)} · ${L.status(h, lim)}${lim.deload ? ` · ${lim.deload} hrs deloading` : ''}</div><div style="margin-top:12px">${meter(h, lim)}</div></div>
       <div><div class="kv2 ${ps.cls}">${esc(ps.text)}</div><div class="kl">Faculty program</div>
         <div class="row" style="margin-top:10px"><a class="btn main" href="#print/${f.id}">Print program</a><a class="btn" href="${esc(emailUrl(f))}" target="_blank" rel="noopener" data-act="emailed" data-id="${f.id}">Draft email</a>
@@ -439,7 +439,7 @@ function facultyProfile(id) {
     <div class="ats">${tile('Service', yrs == null ? 'Hire date not set' : yrs + (yrs === 1 ? ' year' : ' years'), f.hired ? 'since ' + f.hired.slice(0, 4) : '')}${tile('Specialization', specs[0] || 'Not set', specs.length > 1 ? '+' + (specs.length - 1) : '')}${tile('Preparations', plural(new Set(mine.map(o => o.code)).size, 'subject'))}${tile('Ends by', L.fmt(lim.latest))}
       ${tile('Consultation', cons.map(c => L.DAYS[c.day] + ' ' + L.fmt(c.start)).join(', ') || 'Not set yet')}${tile('Office hours', des.map(d => d.office).filter(Boolean).join('; ') || 'None')}${tile('Rank', f.rank || 'Not set', sameRank ? sameRank + ' of ' + act.length : '')}${tile('Status', f.status || 'Not set', sameStatus ? sameStatus + ' of ' + act.length : '')}</div>
   </div>
-  <div class="por" style="background:${bg || '#1e1b18'};color:${fg}">${f.photo ? `<img src="${f.photo}" alt="Portrait of ${esc(f.first)} ${esc(f.last)}">` : `<span>${esc(initials(f))}</span>`}<label class="porbtn">${f.photo ? 'Change portrait' : 'Add a portrait'}<input type="file" accept="image/*" data-photo="${f.id}" hidden></label></div></section>
+  <div class="por" style="background:${bg || '#1e1b18'};color:${fg}">${f.photo ? `<img src="${f.photo}" alt="Portrait of ${esc(f.first)} ${esc(f.last)}">` : `<span>${esc(initials(f))}</span>`}<div class="porbtns"><label class="porbtn">${f.photo ? 'Change portrait' : 'Add a portrait'}<input type="file" accept="image/*" data-photo="${f.id}" hidden></label>${f.photo ? `<button class="porbtn" data-act="recrop" data-id="${f.id}">Adjust crop</button>` : ''}</div></div></section>
   <div class="two">
     <section class="card"><div class="ch"><h2>This week</h2><span class="small muted">${plural(mine.length, 'class', 'classes')} · ${h} contact hrs${cons.length ? ' · ' + cons.reduce((a, c) => a + (c.end - c.start) / 60, 0) + ' consultation hrs' : ''}</span></div>${miniWeek(f)}</section>
     <section class="card"><div class="ch"><h2>Teaching</h2></div>
@@ -450,7 +450,7 @@ function facultyProfile(id) {
     </section></div>
   <div class="three">
     ${des.map(d => `<section class="card"><div class="fd"><span>${esc(fmtDate(d.start))}${d.end ? ' – ' + esc(fmtDate(d.end)) : ''}</span><span class="src">Designation</span></div><h3>${esc(d.title || 'Untitled designation')}</h3><p>${d.deload ? d.deload + ' hrs deloading. ' : ''}${d.office ? 'Office hours ' + esc(d.office) + '.' : ''}</p>${d.memo ? `<span class="small muted">Memo ${esc(d.memo)}</span>` : '<span class="small warn">Memo number not recorded</span>'}</section>`).join('')}
-    ${aff.map(e => `<section class="card"><div class="fd"><span>${e.since ? 'Since ' + esc(e.since) : ''}</span><span class="src">Affiliation</span></div><div class="row" style="flex-wrap:nowrap"><button class="lg lg2" data-act="logo" data-name="${esc(e.org)}" title="Upload the ${esc(e.org)} logo">${logo(e.org)}</button><h3>${esc(e.org)}</h3></div><p>${esc(e.role || '')}</p><div class="row"><button class="btn quiet sm" data-act="rec" data-coll="affiliations" data-rid="${e.id}">Edit</button></div></section>`).join('')}
+    ${aff.map(e => `<section class="card"><div class="fd"><span>${e.since ? 'Since ' + esc(e.since) : ''}</span><span class="src">Affiliation</span></div><div class="row" style="flex-wrap:nowrap"><button class="lg lg2 ${s.logos[e.org] ? 'has' : ''} ${(s.logoMeta[e.org] || {}).dark ? 'ondark' : ''}" data-act="logo" data-name="${esc(e.org)}" title="Upload the ${esc(e.org)} logo">${logo(e.org)}</button><h3>${esc(e.org)}</h3></div><p>${esc(e.role || '')}</p><div class="row"><button class="btn quiet sm" data-act="rec" data-coll="affiliations" data-rid="${e.id}">Edit</button></div></section>`).join('')}
     ${ach.map(e => `<section class="card"><div class="fd"><span>${esc(fmtDate(e.date))}</span><span class="src">${esc(e.kind || 'Achievement')}</span></div><h3>${esc(e.title)}</h3><p>${esc(e.detail || '')}</p><div class="row"><button class="btn quiet sm" data-act="rec" data-coll="achievements" data-rid="${e.id}">Edit</button></div></section>`).join('')}
     <section class="card"><div class="fd"><span>${ach.length ? ach.length + ' recorded' : 'No entries yet'}</span><span class="src">Records</span></div><h3>Research, extension, training and affiliations</h3><p>Papers, presentations, trainings, awards, extension work and memberships, for AACCUP Area II evidence.</p><div class="row"><button class="add" data-act="rec" data-coll="achievements" data-fid="${f.id}">Add an achievement</button><button class="add" data-act="rec" data-coll="affiliations" data-fid="${f.id}">Add an affiliation</button><button class="add" data-act="rec" data-coll="education" data-fid="${f.id}">Add a degree</button></div></section>
     <section class="card"><div class="fd"><span>${rec ? esc(T) : 'Locked'}</span><span class="src">Evaluation</span></div>${rec ? `<h3>Ratings</h3>${hexagon(rec)}<p class="small">Supervisor ${rec.supervisor ?? '—'} · Peer ${rec.peer ?? '—'}</p>` : `<h3>Ratings and hexagon</h3><p>Shown here only while the Evaluation page is unlocked on this device.</p><a class="btn" href="#evaluation" style="align-self:flex-start">Unlock</a>`}</section>
@@ -459,7 +459,7 @@ function facultyProfile(id) {
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
 const fmtDate = d => { if (!d) return ''; const t = Date.parse(d); return isNaN(t) ? String(d) : new Date(t).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }); };
 const REC = {
-  education: { title: 'Degree', fields: [['degree', 'Degree, e.g. MSc Biology'], ['school', 'School'], ['year', 'Year finished']] },
+  education: { title: 'Degree', fields: [['degree', 'Degree, e.g. MSc Biology'], ['major', 'Major or specialization (optional)'], ['school', 'School'], ['year', 'Year finished'], ['thesis', 'Thesis or dissertation title (optional)']] },
   affiliations: { title: 'Affiliation', fields: [['org', 'Organization'], ['role', 'Role or membership'], ['since', 'Member since']] },
   achievements: { title: 'Achievement', fields: [['kind', 'Type', ['Research', 'Presentation', 'Extension', 'Training', 'Award', 'License', 'Other']], ['title', 'Title'], ['date', 'Date', 'date'], ['detail', 'Details and evidence file name']] },
 };
@@ -487,6 +487,57 @@ function editDialog(fid, refresh) {
   dlg.onclick = e => { if (e.target.closest('[data-close]')) dlg.close(); };
   dlg.onclose = () => { dlg.classList.remove('side'); dlg.onclick = null; dlg.onclose = null; ui.editing = null; render(); };
   ui.editing = fid; dlg.showModal();
+}
+// Doctorate first, then master's, then bachelor's.
+function degreeLevel(d) { const x = String(d || '').toLowerCase(); return /ph\.?\s?d|doctor|ed\.?\s?d|d\.?p\.?a|dsc/.test(x) ? 3 : /^m|master|\bms|\bma\b|mba|mat\b|maed/.test(x) ? 2 : /^b|bachelor/.test(x) ? 1 : 0; }
+// A logo that is mostly dark would vanish on PLATE's dark cards, so it gets a soft light disc. Light or colorful logos sit on the card as they are.
+function isDarkLogo(url) {
+  return new Promise(ok => { const img = new Image(); img.onload = () => { const n = 48; const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.drawImage(img, 0, 0, n, n);
+    const d = g.getImageData(0, 0, n, n).data; let sum = 0, cnt = 0, sat = 0;
+    for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 40) continue; const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255; sum += 0.2126 * r + 0.7152 * gg + 0.0722 * b; sat += Math.max(r, gg, b) - Math.min(r, gg, b); cnt++; }
+    ok(cnt > 0 && sum / cnt < 0.38 && sat / cnt < 0.35); }; img.onerror = () => ok(false); img.src = url; });
+}
+// Portrait cropper: every portrait comes out 3:4 at 600 × 800, with a face guide so heads line up across the gallery.
+function cropPortrait(src, fid) {
+  const W = 360, H = 480, OUT_W = 600, OUT_H = 800;
+  const img = new Image();
+  img.onerror = () => alert('That file is not an image PLATE can read.');
+  img.onload = () => {
+    const min = Math.max(W / img.width, H / img.height); let k = min, x = (W - img.width * k) / 2, y = (H - img.height * k) / 2;
+    dlg.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:12px;align-items:center"><h2 style="align-self:flex-start">Crop portrait</h2>
+      <p class="small muted" style="margin:0;align-self:flex-start">Drag to move. Use the slider or scroll to zoom. Fit the face inside the oval with the eyes on the line.</p>
+      <canvas id="crop" width="${W}" height="${H}" style="border-radius:12px;cursor:grab;touch-action:none;background:#000"></canvas>
+      <label class="row small sub" style="width:${W}px">Zoom <input id="zoom" type="range" min="1" max="4" step="0.01" value="1" style="flex:1"></label>
+      <div class="row" style="justify-content:flex-end;width:100%"><button class="btn quiet" value="cancel">Cancel</button><button class="btn main" value="save">Use photo</button></div></form>`;
+    const cv = $('#crop'), g = cv.getContext('2d'), zoom = $('#zoom');
+    const clamp = () => { x = Math.min(0, Math.max(W - img.width * k, x)); y = Math.min(0, Math.max(H - img.height * k, y)); };
+    const draw = () => {
+      clamp(); g.clearRect(0, 0, W, H); g.drawImage(img, x, y, img.width * k, img.height * k);
+      g.save(); g.strokeStyle = 'rgba(245,165,36,0.9)'; g.setLineDash([6, 5]); g.lineWidth = 1.5;
+      g.beginPath(); g.ellipse(W / 2, H * 0.38, W * 0.24, H * 0.21, 0, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(W * 0.3, H * 0.34); g.lineTo(W * 0.7, H * 0.34); g.stroke(); g.restore();
+    };
+    const zoomTo = (nk, cx = W / 2, cy = H / 2) => { nk = Math.max(min, Math.min(min * 4, nk)); x = cx - (cx - x) * nk / k; y = cy - (cy - y) * nk / k; k = nk; zoom.value = k / min; draw(); };
+    zoom.oninput = () => zoomTo(min * +zoom.value);
+    cv.onwheel = e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomTo(k * (e.deltaY < 0 ? 1.06 : 1 / 1.06), e.clientX - r.left, e.clientY - r.top); };
+    let drag = null;
+    cv.onpointerdown = e => { drag = [e.clientX - x, e.clientY - y]; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; };
+    cv.onpointermove = e => { if (!drag) return; x = e.clientX - drag[0]; y = e.clientY - drag[1]; draw(); };
+    cv.onpointerup = () => { drag = null; cv.style.cursor = 'grab'; };
+    draw();
+    dlg.onclose = () => {
+      dlg.onclose = null;
+      if (dlg.returnValue === 'save') {
+        const out = document.createElement('canvas'); out.width = OUT_W; out.height = OUT_H; const s = OUT_W / W;
+        out.getContext('2d').drawImage(img, x * s, y * s, img.width * k * s, img.height * k * s);
+        const url = out.toDataURL('image/jpeg', 0.85);
+        update(st => { st.faculty.find(f => f.id === fid).photo = url; }, 'Add portrait');
+      }
+      if (src.startsWith('blob:')) URL.revokeObjectURL(src);
+    };
+    dlg.showModal();
+  };
+  img.src = src;
 }
 // Shrink an uploaded image so backups stay small.
 function shrink(file, max, type = 'image/jpeg') {
@@ -866,12 +917,13 @@ document.addEventListener('click', async e => {
   if (a === 'syncnow') syncNow();
   if (a === 'copyscript') { navigator.clipboard.writeText(APPS_SCRIPT).then(() => toast('Script copied.'), () => toast('Select the script and copy it.')); }
   if (a === 'cmd') openCommand();
+  if (a === 'recrop') cropPortrait(facOf(id).photo, id);
   if (a === 'ffilter') { ui.ffilter = b.dataset.v; render(); }
   if (a === 'editfac') editDialog(id);
   if (a === 'rec') recordDialog(b.dataset.coll, b.dataset.rid, b.dataset.fid);
   if (a === 'unqual') update(s => { const f = s.faculty.find(x => x.id === id); f.quals = f.quals.filter(c => c !== b.dataset.code); }, 'Edit qualified subjects');
-  if (a === 'logodel') update(s => { delete s.logos[b.dataset.name]; }, 'Remove logo');
-  if (a === 'logo') { const name = b.dataset.name; const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.onchange = async () => { try { const url = await shrink(inp.files[0], name.startsWith('__') ? 240 : 96, 'image/png'); update(s => { s.logos[name] = url; }, 'Add logo'); } catch (err) { alert(err.message); } }; inp.click(); }
+  if (a === 'logodel') update(s => { delete s.logos[b.dataset.name]; delete s.logoMeta[b.dataset.name]; }, 'Remove logo');
+  if (a === 'logo') { const name = b.dataset.name; const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.onchange = async () => { try { const url = await shrink(inp.files[0], name.startsWith('__') ? 240 : 96, 'image/png'); const dark = await isDarkLogo(url); update(s => { s.logos[name] = url; s.logoMeta[name] = { dark }; }, 'Add logo'); } catch (err) { alert(err.message); } }; inp.click(); }
   if ((a === 'adddes' || a === 'delrow') && ui.editing && dlg.open) setTimeout(() => editDialog(ui.editing, true), 0);
   if (a === 'lock') lockVault();
   if (a === 'evalfac') { ui.evalFac = id; render(); }
@@ -886,7 +938,7 @@ document.addEventListener('change', async e => {
   else if (t.dataset.qual) update(s => { const f = s.faculty.find(x => x.id === t.dataset.qual); f.quals = t.checked ? [...new Set(f.quals.concat(t.value))] : f.quals.filter(q => q !== t.value); }, 'Edit qualified subjects');
   else if (t.dataset.act === 'term') { update(s => { s.term = t.value; syncOfferings(s); }, 'Change term'); ui.ticked = []; ui.next = null; }
   else if (t.dataset.act === 'ent') { ui.ent = t.value; render(); }
-  else if (t.dataset.photo && t.files[0]) { try { const url = await shrink(t.files[0], 480); update(s => { s.faculty.find(f => f.id === t.dataset.photo).photo = url; }, 'Add portrait'); } catch (err) { alert(err.message); } }
+  else if (t.dataset.photo && t.files[0]) { const fid = t.dataset.photo; const file = t.files[0]; t.value = ''; cropPortrait(URL.createObjectURL(file), fid); }
   else if (t.dataset.addqual) { const code = t.value.trim().split(/\s/)[0].toUpperCase(); const known = S().subjects.find(x => x.code.toUpperCase() === code); if (known) update(s => { const f = s.faculty.find(x => x.id === t.dataset.addqual); if (!f.quals.includes(known.code)) f.quals.push(known.code); }, 'Edit qualified subjects'); else if (t.value) toast('No subject with the code ' + t.value); t.value = ''; }
   else if (t.dataset.pref) update(s => { let p = s.preferences.find(x => x.facultyId === t.dataset.pref && x.term === s.term); if (!p) { p = { facultyId: t.dataset.pref, term: s.term }; s.preferences.push(p); } p[t.dataset.k] = t.value; }, 'Edit preferences');
   else if (t.dataset.signed) logProgram(t.dataset.signed, { signed: t.checked });
@@ -954,7 +1006,8 @@ window.addEventListener('plate-save-failed', () => alert('PLATE could not save o
 window.addEventListener('hashchange', () => { render(); app.focus({ preventScroll: true }); window.scrollTo(0, 0); });
 
 await load();
-Store.upgrade(Store.state); // also fills in fields a backup from an older version lacks
+Store.upgrade(Store.state);
+Promise.all(Object.keys(Store.state.logos).filter(k => !k.startsWith('__') && !Store.state.logoMeta[k]).map(async k => { Store.state.logoMeta[k] = { dark: await isDarkLogo(Store.state.logos[k]) }; })).then(n => { if (n.length) persist(); }); // also fills in fields a backup from an older version lacks
 syncOfferings(Store.state); persist(); // first sync is not an undoable step
 let redraw = null; onChange(() => { clearTimeout(redraw); redraw = setTimeout(render, 0); }); // after focus has moved, so Tab lands where expected
 render();

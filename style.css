@@ -224,7 +224,12 @@ details summary { cursor: pointer; }
 .edu > div { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--tx2); }
 .edu b { color: var(--tx); font-weight: 500; }
 .lg { width: 28px; height: 28px; border-radius: 7px; background: var(--s3); border: 1px dashed var(--line2); display: inline-flex; align-items: center; justify-content: center; font: 600 9px Inter, sans-serif; color: var(--tx3); flex: none; overflow: hidden; cursor: pointer; padding: 0; }
-.lg img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.lg img { width: 100%; height: 100%; object-fit: contain; }
+.lg.has { background: transparent; border-color: transparent; }
+.lg.has.ondark { background: #ece7df; border-radius: 50%; padding: 3px; }
+.degree { background: none; border: 0; padding: 2px 4px; margin-left: -4px; border-radius: 6px; color: var(--tx2); font: inherit; text-align: left; cursor: pointer; }
+.degree:hover { background: var(--s2); color: var(--tx); }
+.degree b { color: var(--tx); font-weight: 500; }
 .lg.lg2 { width: 36px; height: 36px; }
 .linkbtn { background: none; border: 0; color: var(--amber); font: inherit; cursor: pointer; padding: 0; }
 .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; padding: 16px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
@@ -240,7 +245,8 @@ details summary { cursor: pointer; }
 .por { border-radius: 16px; display: flex; align-items: center; justify-content: center; min-height: 420px; position: relative; overflow: hidden; }
 .por > span { font-family: Archivo, Inter, sans-serif; font-stretch: 125%; font-weight: 700; font-size: 96px; opacity: .45; }
 .por img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.porbtn { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); height: 32px; padding: 0 14px; border-radius: 10px; background: rgba(12,11,10,0.72); color: var(--tx); font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; cursor: pointer; white-space: nowrap; }
+.porbtns { position: absolute; bottom: 12px; left: 0; right: 0; display: flex; justify-content: center; gap: 8px; }
+.porbtn { border: 0; font-family: inherit; height: 32px; padding: 0 14px; border-radius: 10px; background: rgba(12,11,10,0.72); color: var(--tx); font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; cursor: pointer; white-space: nowrap; }
 .two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
 .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .card .ch { display: flex; justify-content: space-between; align-items: center; } .card .ch h2 { font-size: 16px; }
@@ -268,7 +274,7 @@ dialog.side { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(6
 .gcard:hover { border-color: var(--line2); }
 .gpor { position: relative; height: 220px; display: flex; align-items: center; justify-content: center; }
 .gpor > span { font-family: Archivo, Inter, sans-serif; font-stretch: 125%; font-weight: 700; font-size: 56px; opacity: .5; }
-.gpor img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gpor img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; }
 .ghex { position: absolute; right: 8px; bottom: 8px; width: 72px; height: 68px; background: rgba(12,11,10,0.7); border-radius: 12px; padding: 4px; }
 .gbody { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; }
 .gname { font-size: 16px; font-weight: 600; }
