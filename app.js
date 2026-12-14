@@ -269,13 +269,14 @@ function viewSchedule() {
   const cols = Array.from({ length: days }, (_, d) => `<div class="col" data-day="${d}" style="height:${y(end)}px">
     <div class="lunchband" style="top:${y(R.lunch.start)}px;height:${y(R.lunch.end) - y(R.lunch.start)}px" title="Lunch window"></div>
     ${blocks.filter(b => b.day === d).map(b => `<div class="blk off" style="top:${y(Math.max(start, b.start))}px;height:${y(Math.min(end, b.end)) - y(Math.max(start, b.start))}px">Unavailable</div>`).join('')}
-    ${cons.filter(c => c.day === d).map(c => `<div class="blk off consult" style="top:${y(c.start)}px;height:${y(c.end) - y(c.start) - 2}px" title="Consultation ${esc(L.fmt(c.start))} to ${esc(L.fmt(c.end))}">Consultation</div>`).join('')}
+    ${cons.filter(c => c.day === d).map(c => `<div class="blk off consult k-${L.blockKind(c).toLowerCase()}" style="top:${y(c.start)}px;height:${y(c.end) - y(c.start) - 2}px" title="${esc(L.blockKind(c))} ${esc(L.fmt(c.start))} to ${esc(L.fmt(c.end))}">${esc(L.blockKind(c))}</div>`).join('')}
     ${mts.filter(m => m.day === d).map(m => {
       const iss = L.checkMeeting(s, m.o, m, m.i); iss.forEach(x => issues.push({ ...x, o: m.o, m }));
       const [fg] = PILL[(subj(m.o.code) || {}).discipline] || ['#d9cbb4'];
-      const who = ui.lens === 'faculty' ? (m.room || (m.o.kind === 'svc' ? m.o.college + ' room' : 'No room')) : (facOf(m.o.facultyId) ? facOf(m.o.facultyId).last : 'No faculty');
+      const roomTxt = m.room || (m.o.kind === 'svc' ? m.o.college + ' room' : 'No room'), facTxt = facOf(m.o.facultyId) ? facOf(m.o.facultyId).last : 'No faculty';
+      const who = ui.lens === 'faculty' ? roomTxt : ui.lens === 'section' ? roomTxt + ' · ' + facTxt : facTxt;
       const fixed = m.o.kind === 'svc' && m.o.setting === 'Fixed';
-      return `<button class="blk ${iss.some(x => x.level === 'error') ? 'bad' : ''}" ${fixed ? '' : `draggable="true" data-drag="m" data-i="${m.i}"`} data-act="editmeet" data-id="${m.o.id}" style="top:${y(m.start)}px;height:${y(m.end) - y(m.start) - 2}px;background:${fg}" title="${esc(m.o.code + ' ' + m.o.label + ', ' + meetText(m) + (fixed ? ', time set by ' + m.o.college : ', drag to move'))}"><b>${esc(m.o.code)}${m.kind === 'lab' ? ' lab' : ''}</b>${esc(m.o.label)} · ${esc(who)}</button>`;
+      return `<button class="blk ${iss.some(x => x.level === 'error') ? 'bad' : ''}" ${fixed ? '' : `draggable="true" data-drag="m" data-i="${m.i}"`} data-act="editmeet" data-id="${m.o.id}" style="top:${y(m.start)}px;height:${y(m.end) - y(m.start) - 2}px;background:${fg}" title="${esc(m.o.code + ' ' + m.o.label + ', ' + meetText(m) + (fixed ? ', time set by ' + m.o.college : ', drag to move'))}"><b>${esc(m.o.code)}${m.kind === 'lab' ? ' lab' : ''}</b><span>${esc(m.o.label)}</span><span>${esc(who)}</span></button>`;
     }).join('')}</div>`).join('');
   const times = []; for (let t = start; t < end; t += 60) times.push(`<span style="top:${y(t)}px">${L.fmt(t).replace(':00', '')}</span>`);
   const errs = issues.filter(x => x.level === 'error'), warns = issues.filter(x => x.level === 'warn');
@@ -299,7 +300,7 @@ function viewSchedule() {
 const SCHED_END = 18 * 60, HOUR_PX = 48;
 // Sessions of a class that have no time yet, from its subject's lecture and lab hours.
 function sessionsLeft(o) {
-  const plan = L.sessionPlan(subj(o.code) || {}); const used = (o.meetings || []).slice();
+  const plan = L.sessionPlan(subj(o.code) || {}, o); const used = (o.meetings || []).slice();
   return plan.filter(p => { const i = used.findIndex(m => m.kind === p.kind && m.end - m.start === p.mins); if (i >= 0) { used.splice(i, 1); return false; } return true; });
 }
 // Drag a class on the week: every start time lights up as fits, fits with a cost, or blocked.
@@ -353,7 +354,8 @@ function meetingDialog(id) {
         <td>${o.kind === 'own' ? `<select data-m="${i}" data-k="room"><option value="">No room</option>${rooms.map(r => `<option ${r === m.room ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : '<span class="muted small">Receiving college</span>'}</td>
         <td><button type="button" class="btn quiet sm danger" data-mdel="${i}">Remove</button></td></tr>${iss.length ? `<tr><td colspan="6"><ul class="issues">${iss.map(x => `<li class="${x.level === 'error' ? 'err' : 'warn'}">${esc(x.text)}</li>`).join('')}</ul></td></tr>` : ''}`;
       }).join('')}</tbody></table>
-      <div class="row"><button type="button" class="btn sm" data-madd>Add session</button><button type="button" class="btn sm quiet" data-mauto>Let PLATE place it</button></div>
+      <div class="row"><button type="button" class="btn sm" data-madd>Add session</button><button type="button" class="btn sm quiet" data-mauto>Let PLATE place it</button>
+      ${(+(subj(o.code) || {}).lec || 0) >= 2 ? `<button type="button" class="btn sm quiet" data-msplit>${o.lecSplit ? 'Join lecture into one straight session' : `Split lecture into two ${(+(subj(o.code) || {}).lec) / 2}-hour sessions`}</button>` : ''}</div>
       <div class="row" style="justify-content:flex-end"><button class="btn quiet" value="cancel">Cancel</button><button class="btn main" value="save">Save</button></div></form>`;
   };
   draw();
@@ -362,13 +364,24 @@ function meetingDialog(id) {
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.mdel != null) { draft.splice(+t.dataset.mdel, 1); draw(); }
     if (t.dataset.madd != null) { draft.push({ kind: 'lec', day: 0, start: 420, end: 510, room: '' }); draw(); }
+    if (t.dataset.msplit != null) {
+      const lecH = +(subj(o.code) || {}).lec || 0; const lecs = draft.filter(m => m.kind === 'lec'); const first = lecs.sort((x, y) => x.day - y.day || x.start - y.start)[0];
+      for (let i = draft.length - 1; i >= 0; i--) if (draft[i].kind === 'lec') draft.splice(i, 1);
+      if (!o.lecSplit) { o.lecSplit = true; if (first) { const half = lecH * 30; draft.unshift({ ...first, end: first.start + half });
+        // put the second half at the same time on another day where it fits; if none, it waits under Needs times
+        const probe = { ...o, meetings: draft }; const shadow = { ...S(), offerings: S().offerings.map(x => x.id === o.id ? probe : x) };
+        for (const dd of [2, 1, 3, 4].map(k => (first.day + k) % 5)) { const other = { ...first, day: dd, end: first.start + half }; if (!L.checkMeeting(shadow, probe, other).some(x => x.level === 'error')) { draft.splice(1, 0, other); break; } } } }
+      else { o.lecSplit = false; if (first) draft.unshift({ ...first, end: first.start + lecH * 60 }); }
+      draw();
+    }
     if (t.dataset.mauto != null) {
       const copy = JSON.parse(JSON.stringify(S())); const c = copy.offerings.find(x => x.id === o.id); c.meetings = [];
       const r = L.generate({ ...copy, offerings: copy.offerings.filter(x => x.id === o.id || (x.meetings || []).length) }, term());
       if (r.failed.length) toast('No time works for every rule. Place it by hand and check the warnings.'); else { draft.splice(0, draft.length, ...c.meetings); draw(); }
     }
   };
-  dlg.onclose = () => { if (dlg.returnValue === 'save') update(() => { o.meetings = draft; }, 'Change times'); dlg.onchange = dlg.onclick = dlg.onclose = null; };
+  const splitBefore = !!o.lecSplit;
+  dlg.onclose = () => { const now = !!o.lecSplit; o.lecSplit = splitBefore; if (dlg.returnValue === 'save') update(() => { o.meetings = draft; o.lecSplit = now; }, now !== splitBefore ? (now ? 'Split lecture' : 'Join lecture') : 'Change times'); dlg.onchange = dlg.onclick = dlg.onclose = null; };
   dlg.showModal();
 }
 
@@ -410,7 +423,7 @@ function miniWeek(f) {
   const off = L.parseBlocks(f.unavailable).concat(s.designations.filter(d => d.facultyId === f.id).flatMap(d => L.parseBlocks(d.office)));
   const col = d => `<div class="wc"><div class="wh">${L.DAYS[d]}</div><div class="wg" style="height:${y(T1)}px">
     ${off.filter(b => b.day === d).map(b => `<div class="wb off" style="top:${y(Math.max(T0, b.start))}px;height:${Math.max(0, y(Math.min(T1, b.end)) - y(Math.max(T0, b.start)) - 2)}px"></div>`).join('')}
-    ${cons.filter(c => c.day === d).map(c => `<div class="wb cons" style="top:${y(c.start)}px;height:${y(c.end) - y(c.start) - 2}px">Consultation</div>`).join('')}
+    ${cons.filter(c => c.day === d).map(c => `<div class="wb cons" style="top:${y(c.start)}px;height:${y(c.end) - y(c.start) - 2}px">${esc(L.blockKind(c))}</div>`).join('')}
     ${mts.filter(m => m.day === d).map(m => { const [fg] = PILL[(subj(m.o.code) || {}).discipline] || ['#d9cbb4']; return `<div class="wb" style="top:${y(m.start)}px;height:${y(m.end) - y(m.start) - 2}px;background:${fg}"><b>${esc(m.o.code)}${m.kind === 'lab' ? ' lab' : ''}</b>${esc(m.o.label)}${m.room ? ' · ' + esc(m.room) : ''}</div>`; }).join('')}</div></div>`;
   const times = []; for (let t = T0; t < T1; t += 120) times.push(`<span style="top:${y(t) + 22}px">${L.fmt(t).replace(':00', '')}</span>`);
   return `<div class="week2"><div class="wt">${times.join('')}</div>${[0, 1, 2, 3, 4].map(col).join('')}</div>`;
@@ -443,7 +456,7 @@ function facultyProfile(id) {
         <label class="check small"><input type="checkbox" data-signed="${f.id}" ${lg.signed && !ps.changed ? 'checked' : ''} ${lg.hash && !ps.changed ? '' : 'disabled'}> Signed</label></div></div></div>
     <div class="row" style="justify-content:space-between;margin:18px 0 10px"><b style="font-weight:600">Profile</b><button class="btn sm" data-act="editfac" data-id="${f.id}">Edit details</button></div>
     <div class="ats">${tile('Service', yrs == null ? 'Hire date not set' : yrs + (yrs === 1 ? ' year' : ' years'), f.hired ? 'since ' + f.hired.slice(0, 4) : '')}${tile('Specialization', specs[0] || 'Not set', specs.length > 1 ? '+' + (specs.length - 1) : '')}${tile('Preparations', plural(new Set(mine.map(o => o.code)).size, 'subject'))}${tile('Ends by', L.fmt(lim.latest))}
-      ${tile('Consultation', cons.map(c => L.DAYS[c.day] + ' ' + L.fmt(c.start)).join(', ') || 'Not set yet')}${tile('Office hours', des.map(d => d.office).filter(Boolean).join('; ') || 'None')}${tile('Rank', f.rank || 'Not set', sameRank ? sameRank + ' of ' + act.length : '')}${tile('Status', f.status || 'Not set', sameStatus ? sameStatus + ' of ' + act.length : '')}</div>
+      ${tile('Consultation', cons.filter(c => L.blockKind(c) === 'Consultation').map(c => L.DAYS[c.day] + ' ' + L.fmt(c.start)).join(', ') || 'Not set yet')}${tile('Office hours', des.map(d => d.office).filter(Boolean).join('; ') || 'None')}${tile('Rank', f.rank || 'Not set', sameRank ? sameRank + ' of ' + act.length : '')}${tile('Status', f.status || 'Not set', sameStatus ? sameStatus + ' of ' + act.length : '')}</div>
   </div>
   <div class="por" style="background:${bg || '#1e1b18'};color:${fg}">${f.photo ? `<img src="${f.photo}" alt="Portrait of ${esc(f.first)} ${esc(f.last)}">` : `<span>${esc(initials(f))}</span>`}<div class="porbtns"><label class="porbtn">${f.photo ? 'Change portrait' : 'Add a portrait'}<input type="file" accept="image/*" data-photo="${f.id}" hidden></label>${f.photo ? `<button class="porbtn" data-act="recrop" data-id="${f.id}">Adjust crop</button><button class="porbtn" data-act="delphoto" data-id="${f.id}">Remove</button>` : ''}</div></div></section>
   <div class="two">
@@ -653,7 +666,7 @@ function printWeek(meets, show) {
       const span = Math.max(1, Math.ceil((Math.min(m.end, end) - t) / step));
       for (let k = 1; k < span; k++) taken[d + ':' + (t + k * step)] = 1;
       const who = m.cons ? '' : [show !== 'faculty' && (m.room || (m.o.kind === 'svc' ? m.o.college : '')), show !== 'room' && facOf(m.o.facultyId) && facOf(m.o.facultyId).last].filter(Boolean).join(' · ');
-      tr += m.cons ? `<td rowspan="${span}" class="pc cons">Consultation</td>` : `<td rowspan="${span}" class="pc"><b>${esc(m.o.code)}${m.kind === 'lab' ? ' (lab)' : ''}</b><br>${esc(m.o.label)}${who ? '<br>' + esc(who) : ''}</td>`;
+      tr += m.cons ? `<td rowspan="${span}" class="pc cons">${esc(L.blockKind(m))}</td>` : `<td rowspan="${span}" class="pc"><b>${esc(m.o.code)}${m.kind === 'lab' ? ' (lab)' : ''}</b><br>${esc(m.o.label)}${who ? '<br>' + esc(who) : ''}</td>`;
     }
     rows += tr + '</tr>';
   }
@@ -671,7 +684,7 @@ function programSheet(f, copy) {
   const name = `${esc(f.first)} ${f.mi ? esc(f.mi) + '. ' : ''}${esc(f.last)}${f.post ? ', ' + esc(f.post) : ''}`;
   const rows = mine.map(o => { const s = subj(o.code) || {}; const ms = (o.meetings || []).slice().sort((a, b) => a.day - b.day || a.start - b.start);
     return `<tr><td>${esc(o.code)}</td><td>${esc(s.title || '')}</td><td>${esc(o.label)}${o.kind === 'svc' ? ' (' + esc(o.college) + ')' : ''}</td><td>${ms.map(m => L.DAYS[m.day]).join('<br>') || '—'}</td><td class="nw">${ms.map(m => L.fmt(m.start) + '–' + L.fmt(m.end)).join('<br>') || 'To be set'}</td><td>${ms.map(m => esc(m.room || (o.kind === 'svc' ? 'Receiving college' : '—'))).join('<br>')}</td><td class="c">${s.lec || 0}</td><td class="c">${s.lab || 0}</td><td class="c">${s.units || ''}</td></tr>`; }).join('');
-  const consRow = cons.length ? `<tr><td colspan="3"><i>Consultation hours</i></td><td>${cons.map(c => L.DAYS[c.day]).join('<br>')}</td><td class="nw">${cons.map(c => L.fmt(c.start) + '–' + L.fmt(c.end)).join('<br>')}</td><td colspan="4"></td></tr>` : '';
+  const consRow = ['Consultation', 'Research', 'Extension'].map(k => { const cs = cons.filter(c => L.blockKind(c) === k).sort((x, y) => x.day - y.day); return cs.length ? `<tr><td colspan="3"><i>${k === 'Consultation' ? 'Consultation hours' : k}</i></td><td>${cs.map(c => L.DAYS[c.day]).join('<br>')}</td><td class="nw">${cs.map(c => L.fmt(c.start) + '–' + L.fmt(c.end)).join('<br>')}</td><td colspan="4"></td></tr>` : ''; }).join('');
   const meets = mine.flatMap(o => (o.meetings || []).map(m => ({ ...m, o }))).concat(cons.map(c => ({ ...c, cons: true })));
   const signers = ['Prepared by', 'Noted by', 'Recommending approval', 'Approved by'].filter(k => st[k]).map(signatory).join('');
   const conforme = `<div class="sigbox"><span>Conforme:</span><div class="line"><b>${name}</b><br>${esc(f.rank || 'Faculty')}</div></div>`;
@@ -804,8 +817,8 @@ function logProgram(fid, patch) { update(s => { const T = s.term; s.printLog[T] 
 function replyBy() { const d = new Date(); d.setDate(d.getDate() + (+S().settings['Reply-by days'] || 3)); return d.toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }); }
 function programText(f) {
   const lines = termOfferings().filter(o => o.facultyId === f.id).map(o => { const sj = subj(o.code) || {}; return `${o.code} ${sj.title || ''}, ${o.label}${o.kind === 'svc' ? ' (' + o.college + ')' : ''}: ` + ((o.meetings || []).map(m => meetText(m) + (m.room ? ' ' + m.room : '')).join('; ') || 'time to be set'); });
-  const c = S().consult.filter(x => x.facultyId === f.id && x.term === term()).map(meetText);
-  return lines.join('\n') + (c.length ? '\nConsultation hours: ' + c.join('; ') : '');
+  const blocks = ['Consultation', 'Research', 'Extension'].map(k => { const c = S().consult.filter(x => x.facultyId === f.id && x.term === term() && L.blockKind(x) === k).map(meetText); return c.length ? '\n' + (k === 'Consultation' ? 'Consultation hours' : k) + ': ' + c.join('; ') : ''; }).join('');
+  return lines.join('\n') + blocks;
 }
 function emailUrl(f) {
   const st = S().settings; const total = termOfferings().filter(o => o.facultyId === f.id).reduce((a, o) => a + hrs(o), 0);
@@ -918,7 +931,7 @@ function syncPayload() {
     Sections: rowsOf(s.sections, ['term', 'program', 'year', 'name', 'students']),
     Servicing: rowsOf(s.servicing, ['term', 'college', 'program', 'code', 'count', 'names', 'students', 'setting', 'days', 'start', 'end']),
     Classes: [['Term', 'Code', 'Section', 'College', 'Faculty', 'Type', 'Day', 'Start', 'End', 'Room']].concat(s.offerings.flatMap(o => (o.meetings && o.meetings.length ? o.meetings : [null]).map(m => [o.term, o.code, o.label, o.college, fullName(facOf(o.facultyId)), m ? m.kind : '', m ? L.DAYS[m.day] : '', m ? L.fmt(m.start) : '', m ? L.fmt(m.end) : '', m ? m.room : '']))),
-    Consultation: [['Term', 'Faculty', 'Day', 'Start', 'End']].concat(s.consult.map(c => [c.term, fullName(facOf(c.facultyId)), L.DAYS[c.day], L.fmt(c.start), L.fmt(c.end)])),
+    Consultation: [['Term', 'Faculty', 'Block', 'Day', 'Start', 'End']].concat(s.consult.map(c => [c.term, fullName(facOf(c.facultyId)), L.blockKind(c), L.DAYS[c.day], L.fmt(c.start), L.fmt(c.end)])),
     Students: rowsOf(s.students, ['id', 'last', 'first', 'program', 'curYear', 'level', 'type', 'status']),
     Grades: rowsOf(s.records, ['studentId', 'code', 'result']),
   } };
@@ -971,8 +984,8 @@ document.addEventListener('click', async e => {
   }
   if (a === 'unassign') update(s => { const o = s.offerings.find(x => x.id === id); o.facultyId = null; if (o.setting !== 'Fixed') o.meetings = []; }, 'Remove class');
   if (a === 'lens') { ui.lens = b.dataset.v; ui.ent = null; render(); }
-  if (a === 'generate') { let res, missed; update(s => { res = L.generate(s, s.term); missed = L.placeConsultation(s, s.term); }, 'Generate schedule');
-    toast(`Placed ${res.placed} ${res.placed === 1 ? 'class' : 'classes'}` + (res.failed.length ? `. ${res.failed.length} need placing by hand: ${res.failed.map(o => o.code + ' ' + o.label).join(', ')}` : '') + (missed.length ? `. No room for consultation hours: ${missed.map(f => f.last).join(', ')}` : '. Consultation hours set.')); }
+  if (a === 'generate') { let res, missed; update(s => { res = L.generate(s, s.term); missed = [...new Set(L.placeBlocks(s, s.term).map(x => x.f))]; }, 'Generate schedule');
+    toast(`Placed ${res.placed} ${res.placed === 1 ? 'class' : 'classes'}` + (res.failed.length ? `. ${res.failed.length} need placing by hand: ${res.failed.map(o => o.code + ' ' + o.label).join(', ')}` : '') + (missed.length ? `. No room for consultation, research or extension time: ${missed.map(f => f.last).join(', ')}` : '. Consultation, research and extension time set.')); }
   if (a === 'clearsched' && confirm('Clear the days and times of every class and the consultation hours this term? Fixed servicing times are kept. You can undo this.')) update(s => { s.offerings.forEach(o => { if (o.term === s.term && o.setting !== 'Fixed') o.meetings = []; }); s.consult = s.consult.filter(c => c.term !== s.term); }, 'Clear times');
   if (a === 'editmeet') meetingDialog(id);
   if (a === 'addrow') { const c = b.dataset.coll; update(s => { s[c].push(TABLES[c].add()); if (c === 'sections' || c === 'servicing') syncOfferings(s); }, 'Add row');
@@ -1100,12 +1113,21 @@ function doUndo() { const l = undo(); if (l) toast('Undone: ' + l); }
 $('#undo').onclick = doUndo;
 $('#backup').onclick = downloadBackup;
 window.addEventListener('plate-save-failed', () => alert('PLATE could not save on this device (storage is full or blocked). Download a backup now.'));
+// Opening a faculty program adds any missing consultation, research and extension blocks, so they print.
+function ensureBlocks() {
+  const m = location.hash.match(/^#print\/(.+)$/); if (!m) return;
+  const fid = m[1] === 'all' ? null : decodeURIComponent(m[1]);
+  const probe = JSON.parse(JSON.stringify({ ...S(), vault: null })); const before = probe.consult.length; L.placeBlocks(probe, probe.term, fid);
+  if (probe.consult.length > before) update(s => { L.placeBlocks(s, s.term, fid); }, 'Add consultation, research and extension time');
+}
+window.addEventListener('hashchange', ensureBlocks);
 window.addEventListener('hashchange', () => { render(); app.focus({ preventScroll: true }); window.scrollTo(0, 0); });
 
 await load();
 Store.upgrade(Store.state);
 Promise.all(Object.keys(Store.state.logos).filter(k => !k.startsWith('__') && !Store.state.logoMeta[k]).map(async k => { Store.state.logoMeta[k] = { dark: await isDarkLogo(Store.state.logos[k]) }; })).then(n => { if (n.length) persist(); }); // also fills in fields a backup from an older version lacks
 syncOfferings(Store.state); persist(); // first sync is not an undoable step
+ensureBlocks();
 let redraw = null; onChange(() => { clearTimeout(redraw); redraw = setTimeout(render, 0); }); // after focus has moved, so Tab lands where expected
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');

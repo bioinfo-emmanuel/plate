@@ -112,8 +112,9 @@ table.edit input:focus, table.edit select:focus { border-color: var(--amber); ba
 .week .times span { position: absolute; right: 8px; font-size: 11px; color: var(--tx3); transform: translateY(-50%); }
 .week .col { position: relative; border-right: 1px solid var(--line); background-image: linear-gradient(var(--line) 1px, transparent 1px); background-size: 100% var(--hour); }
 .week .col:last-child { border-right: 0; }
-.blk { position: absolute; left: 3px; right: 3px; border-radius: 8px; padding: 4px 6px; font-size: 11px; line-height: 1.3; overflow: hidden; cursor: pointer; border: 1px solid transparent; color: #0f0e0d; text-align: left; font-family: inherit; }
-.blk b { font-weight: 600; display: block; }
+.blk { position: absolute; left: 3px; right: 3px; border-radius: 8px; padding: 5px 8px; font-size: 12.5px; line-height: 1.3; display: flex; flex-direction: column; align-items: flex-start; overflow: hidden; cursor: pointer; border: 1px solid transparent; color: #0f0e0d; text-align: left; font-family: inherit; }
+.blk b { font-weight: 700; font-size: 13.5px; display: block; letter-spacing: .01em; }
+.blk span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .blk.bad { outline: 2px solid var(--redb); outline-offset: -1px; }
 .blk.off { background: repeating-linear-gradient(45deg, rgba(244,241,236,0.05) 0 6px, transparent 6px 12px); color: var(--tx3); cursor: default; border: 1px dashed var(--line2); }
 .lunchband { position: absolute; left: 0; right: 0; background: rgba(245,165,36,0.04); pointer-events: none; }
@@ -300,3 +301,5 @@ dialog.side { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(6
 .av { overflow: hidden; } .av img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
 .subjrow { display: flex; gap: 8px; align-items: center; } .subjrow .subj { flex: 1; min-width: 0; }
 dialog .av { width: 28px; height: 28px; font-size: 11px; vertical-align: middle; margin-right: 6px; }
+.blk.consult.k-research { background: rgba(245,179,205,0.08); color: #f5b3cd; border-color: rgba(245,179,205,0.4); }
+.blk.consult.k-extension { background: rgba(212,226,127,0.08); color: #d4e27f; border-color: rgba(212,226,127,0.4); }

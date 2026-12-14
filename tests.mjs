@@ -7,7 +7,8 @@ assert.equal(toMin('7:00 AM'), 420); assert.equal(toMin('12:00 PM'), 720); asser
 assert.deepEqual(parseDays('Mon to Thu'), [0, 1, 2, 3]); assert.deepEqual(parseDays('Tue and Thu'), [1, 3]); assert.deepEqual(parseDays('Mon, Wed'), [0, 2]);
 assert.deepEqual(parseBlocks('Tue after 3:00 PM'), [{ day: 1, start: 900, end: 1440 }]);
 assert.deepEqual(parseBlocks('Tue and Thu 8:00 to 11:00 AM'), [{ day: 1, start: 480, end: 660 }, { day: 3, start: 480, end: 660 }]);
-assert.deepEqual(sessionPlan({ lec: 3, lab: 6 }).map(s => s.mins), [90, 90, 180, 180]);
+assert.deepEqual(sessionPlan({ lec: 3, lab: 6 }).map(s => s.mins), [180, 180, 180]);
+assert.deepEqual(sessionPlan({ lec: 3, lab: 6 }, { lecSplit: true }).map(s => s.mins), [90, 90, 180, 180]);
 assert.deepEqual(sessionPlan({ lec: 2, lab: 3 }).map(s => s.mins), [120, 180]);
 
 const S = JSON.parse(readFileSync(new URL('./seed.json', import.meta.url)));
@@ -26,13 +27,16 @@ b.meetings = [];
 assert.ok(checkMeeting(S, b, { kind: 'lec', day: 0, start: 510, end: 600, room: 'CAS-102' }).some(x => /same section/.test(x.text)));
 assert.ok(checkMeeting(S, a, { kind: 'lec', day: 1, start: 540, end: 630, room: 'CAS-102' }).some(x => /unavailable/.test(x.text)));
 assert.ok(checkMeeting(S, a, { kind: 'lec', day: 2, start: 900, end: 990, room: 'CAS-102' }).some(x => /Ends after/.test(x.text)));
-assert.ok(checkMeeting(S, a, { kind: 'lec', day: 2, start: 660, end: 810, room: 'CAS-102' }).some(x => /lunch/.test(x.text)));
+assert.ok(checkMeeting(S, a, { kind: 'lec', day: 2, start: 660, end: 810, room: 'CAS-102' }).some(x => /lunch/.test(x.text) && x.level === 'warn'));
 
 a.meetings = []; b.facultyId = lz.id;
 const r = generate(S, T);
 assert.equal(r.failed.length, 0);
-for (const o of [a, b]) for (let i = 0; i < o.meetings.length; i++) assert.ok(!checkMeeting(S, o, o.meetings[i], i).some(x => x.level === 'error'), o.code + ' session ' + i);
+for (const o of [a, b]) for (let i = 0; i < o.meetings.length; i++) { const m = o.meetings[i]; assert.ok(!checkMeeting(S, o, m, i).some(x => x.level === 'error'), o.code + ' session ' + i); assert.ok(!(m.start < 780 && m.end > 720), 'Generate kept 12 to 1 free'); }
 assert.equal(loadOf(S, lz.id, T), 18);
+// designated faculty (Lozano, Program Chair) are never placed in the science or chemistry lab
+for (const o of [a, b]) for (const m of o.meetings) assert.ok(!['CAS-SCI LAB', 'CAS-CHEMLAB'].includes(m.room), o.code + ' put in ' + m.room);
+assert.ok(checkMeeting(S, a, { kind: 'lab', day: 4, start: 420, end: 600, room: 'CAS-SCI LAB' }, 99).some(x => /far from the office/.test(x.text) && x.level === 'warn'));
 // slot map: the times a's own lecture already uses are blocked for b (same section)
 const map = slotMap(S, b, 90, 'lec');
 const m0 = a.meetings[0];
@@ -42,7 +46,8 @@ assert.ok(map.some(x => x.level === 'ok'));
 const h0 = programHash(S, lz.id, T);
 assert.deepEqual(placeConsultation(S, T), []);
 const cs = S.consult.filter(c => c.facultyId === lz.id);
-assert.equal(cs.reduce((x, c) => x + c.end - c.start, 0), 180);
+assert.equal(cs.reduce((x, c) => x + c.end - c.start, 0), 540); // consultation, research and extension, 3 hrs each (Lozano is temporary)
+for (const c of cs) { assert.ok(!(c.start < 780 && c.end > 720), 'block in lunch'); assert.ok(c.end <= 960, 'block after 4 PM'); for (const d of cs) if (c !== d) assert.ok(!(c.day === d.day && c.start < d.end && d.start < c.end), 'blocks overlap'); }
 for (const c of cs) for (const o of [a, b]) for (const m of o.meetings) assert.ok(!(m.day === c.day && m.start < c.end && c.start < m.end));
 assert.notEqual(programHash(S, lz.id, T), h0);
 // advising: GENETICS225 needs BOTANY105 and ZOOLOGY105

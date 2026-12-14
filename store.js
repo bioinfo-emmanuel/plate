@@ -57,6 +57,8 @@ export function upgrade(s) {
   if (!s.printLog || typeof s.printLog !== 'object') s.printLog = {};
   if (!s.examCfg) s.examCfg = { days: 3, hours: '7:00 AM to 5:00 PM', lecMin: 60, labMin: 90, period: 'Midterm', startDate: '' };
   if (s.settings && !('Maximum units for irregular students' in s.settings)) s.settings['Maximum units for irregular students'] = '24';
+  if (s.settings && !('Rooms avoided by faculty with deloading' in s.settings)) s.settings['Rooms avoided by faculty with deloading'] = 'CAS-SCI LAB, CAS-CHEMLAB';
+  if (s.settings && !('Lunch period kept free by Generate' in s.settings)) s.settings['Lunch period kept free by Generate'] = '12:00 PM to 1:00 PM';
   if (!('syncUrl' in s)) s.syncUrl = '';
   if (!s.logos || typeof s.logos !== 'object') s.logos = {};
   if (!s.logoMeta || typeof s.logoMeta !== 'object') s.logoMeta = {};

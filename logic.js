@@ -63,6 +63,7 @@ export function rules(settings) {
     step: +g('Time block length (minutes)') || 30,
     lunchMin: +g('Minimum lunch break (minutes)') || 60,
     lunch: { start: lunch[0] ?? 660, end: lunch[1] ?? 810 },
+    keepFree: (() => { const w = windowOf(g('Lunch period kept free by Generate') || '12:00 PM to 1:00 PM'); return w[0] != null && w[1] != null ? { start: w[0], end: w[1] } : null; })(),
     straight: (+g('Maximum straight teaching hours') || 4.5) * 60,
     common: parseBlocks(common.replace(/\s+to\s+/i, ' to ')),
     saturday: !/^no/i.test(g('Saturday classes allowed') || 'Yes'),
@@ -94,9 +95,10 @@ export function loadOf(state, fid, term) {
 export const bySubject = state => Object.fromEntries(state.subjects.map(s => [s.code, s]));
 
 // Sessions a class needs each week, in hours, e.g. lecture 3 -> 1.5 + 1.5, lab 6 -> 3 + 3.
-export function sessionPlan(subject) {
+// Lectures run straight by default (3 hrs in one sitting); a class marked split meets in 1.5-hour halves.
+export function sessionPlan(subject, o) {
   const out = []; const lec = +subject.lec || 0, lab = +subject.lab || 0;
-  const lecParts = lec === 3 ? [1.5, 1.5] : lec === 4.5 ? [1.5, 1.5, 1.5] : lec > 0 ? [lec] : [];
+  const lecParts = o && o.lecSplit && lec >= 2 ? (lec === 4.5 ? [1.5, 1.5, 1.5] : [lec / 2, lec / 2]) : lec > 0 ? [lec] : [];
   let labParts = [];
   if (subject.split) labParts = String(subject.split).split('+').map(Number).filter(Boolean);
   else if (lab > 0) { let left = lab; while (left > 0) { const p = Math.min(3, left); labParts.push(p); left -= p; } }
@@ -143,6 +145,7 @@ export function checkMeeting(state, o, m, ignoreIndex = -1) {
       if (+room.capacity && +o.students > +room.capacity) warn('Room holds ' + room.capacity + ', class has ' + o.students);
       const isLab = /lab/i.test(room.type);
       if (m.kind === 'lab' && !isLab && !(room.nearLab && !/^na$/i.test(room.nearLab))) warn('Lab session in a room that is not near a lab');
+      if (f && avoidRooms(state, f).includes(room.code.toUpperCase())) warn(room.code + ' is far from the office (faculty with a designation avoid it)');
       if (f && /yes/i.test(f.heat || '')) { const [hs, he] = windowOf(room.hot); if (hs != null && m.start < he && hs < m.end) warn(room.code + ' is hot at this hour'); }
     }
   }
@@ -154,13 +157,13 @@ export function checkMeeting(state, o, m, ignoreIndex = -1) {
     }
     const blocks = parseBlocks(f.unavailable).concat(state.designations.filter(d => d.facultyId === f.id).flatMap(d => parseBlocks(d.office)));
     if (blocks.some(b => overlap(b, m))) err('Faculty is unavailable at this time');
-    if ((state.consult || []).some(c => c.facultyId === f.id && c.term === o.term && overlap(c, m))) err('Clashes with consultation hours');
+    { const hit = (state.consult || []).find(c => c.facultyId === f.id && c.term === o.term && overlap(c, m)); if (hit) err('Clashes with ' + blockKind(hit).toLowerCase() + (blockKind(hit) === 'Consultation' ? ' hours' : ' time')); }
     const mine = others.filter(x => x.o.facultyId === f.id && x.day === m.day).concat([m]).sort((a, b) => a.start - b.start);
     // lunch: some free stretch of lunchMin inside the lunch window
     let free = 0, cursor = R.lunch.start;
     for (const x of mine) { if (x.end <= R.lunch.start || x.start >= R.lunch.end) continue; free = Math.max(free, Math.max(0, x.start - cursor)); cursor = Math.max(cursor, x.end); }
     free = Math.max(free, R.lunch.end - cursor);
-    if (free < R.lunchMin) err('No ' + R.lunchMin + '-minute lunch break that day');
+    if (free < R.lunchMin) warn('No ' + R.lunchMin + '-minute lunch break that day');
     let run = 0, prevEnd = -1, prevB = null;
     for (const x of mine) {
       run = x.start <= prevEnd ? run + (x.end - x.start) : x.end - x.start;
@@ -184,7 +187,7 @@ export function offeringIssues(state, o) {
 // shortcut: greedy, no backtracking; a class it cannot fit is reported for manual placement.
 export function generate(state, term) {
   const R = rules(state.settings); const subj = bySubject(state);
-  const left = o => { const used = (o.meetings || []).slice(); return sessionPlan(subj[o.code]).filter(p => { const i = used.findIndex(m => m.kind === p.kind && m.end - m.start === p.mins); if (i >= 0) { used.splice(i, 1); return false; } return true; }); };
+  const left = o => { const used = (o.meetings || []).slice(); return sessionPlan(subj[o.code], o).filter(p => { const i = used.findIndex(m => m.kind === p.kind && m.end - m.start === p.mins); if (i >= 0) { used.splice(i, 1); return false; } return true; }); };
   const todo = state.offerings.filter(o => o.term === term && o.facultyId && subj[o.code] && (o.setting === 'Fixed' ? !(o.meetings || []).length : left(o).length));
   const rank = o => (o.setting === 'Fixed' ? 0 : o.setting === 'Within' ? 1 : 2) * 100 - hoursOfSubject(subj[o.code]);
   todo.sort((a, b) => rank(a) - rank(b));
@@ -215,10 +218,11 @@ function bestSlot(state, o, sess, R) {
   const lo = within && o.start ? Math.max(R.first, toMin(o.start)) : R.first;
   const hardEnd = isCOS(f) && !f.latestEnd ? R.end.cosLate : lim.latest;
   const hi = within && o.end ? Math.min(hardEnd, toMin(o.end)) : hardEnd;
-  const rooms = o.kind === 'own' ? roomOrder(state, o, sess) : [''];
+  const rooms = o.kind === 'own' ? roomOrder(state, o, sess, true) : ['']; // Generate never uses rooms the faculty member avoids
   let best = null, bestScore = Infinity;
   for (const day of days) for (let start = lo; start + sess.mins <= hi; start += R.step) {
     const m0 = { kind: sess.kind, day, start, end: start + sess.mins };
+    if (R.keepFree && start < R.keepFree.end && R.keepFree.start < m0.end) continue; // Generate leaves the lunch period free
     let score = 0;
     const sameDay = (o.meetings || []).filter(x => x.day === day).length; score += sameDay * 40;
     const lecDays = (o.meetings || []).filter(x => x.kind === 'lec').map(x => x.day);
@@ -241,10 +245,16 @@ function bestSlot(state, o, sess, R) {
   }
   return best;
 }
-function roomOrder(state, o, sess) {
+// Rooms faculty with a deloading designation stay out of (far from their office), from Term → Rules.
+export function avoidRooms(state, f) {
+  if (!f || deload(state, f.id) <= 0) return [];
+  return String(state.settings['Rooms avoided by faculty with deloading'] ?? 'CAS-SCI LAB, CAS-CHEMLAB').split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
+}
+function roomOrder(state, o, sess, strict) {
   const lab = r => /lab/i.test(r.type), near = r => r.nearLab && !/^na$/i.test(r.nearLab);
-  const fits = state.rooms;
-  const key = r => sess.kind === 'lab' ? (lab(r) ? 0 : near(r) ? 1 : 3) : (lab(r) ? 2 : 0) + ((+r.capacity && +r.capacity < +o.students) ? 5 : 0);
+  const avoid = avoidRooms(state, state.faculty.find(x => x.id === o.facultyId));
+  const fits = strict ? state.rooms.filter(r => !avoid.includes(r.code.toUpperCase())) : state.rooms;
+  const key = r => (avoid.includes(r.code.toUpperCase()) ? 20 : 0) + (sess.kind === 'lab' ? (lab(r) ? 0 : near(r) ? 1 : 3) : (lab(r) ? 2 : 0) + ((+r.capacity && +r.capacity < +o.students) ? 5 : 0));
   return fits.slice().sort((a, b) => key(a) - key(b)).map(r => r.code);
 }
 
@@ -293,45 +303,57 @@ export function slotMap(state, o, mins, kind, ignoreIndex = -1, room = '') {
 const rank = c => ({ ok: 0, warn: 1, error: 2 }[c.level]);
 
 // Consultation: 3 hours a week per faculty member, one 3-hour block or two 90-minute blocks.
-export function placeConsultation(state, term) {
-  const R = rules(state.settings); const hours = +state.settings['Consultation hours per week'] || 3;
+// Fixed weekly blocks on the faculty program: consultation for everyone with classes; research and extension
+// (3 hours each) for permanent and temporary faculty too. Times are arbitrary but never clash with classes,
+// unavailable times, office hours or each other, stay out of the lunch period and end by the faculty's end of day.
+export const blockKind = c => c.kind || 'Consultation';
+export function blockKinds(f) { return isCOS(f) || /part/i.test(f.status || '') ? ['Consultation'] : ['Consultation', 'Research', 'Extension']; }
+export function placeBlocks(state, term, onlyFid) {
+  const R = rules(state.settings); const consH = +state.settings['Consultation hours per week'] || 3;
   state.consult = state.consult || [];
   const missed = [];
-  for (const f of state.faculty.filter(x => !/^no/i.test(x.active || 'Yes'))) {
+  for (const f of state.faculty.filter(x => !/^no/i.test(x.active || 'Yes') && (!onlyFid || x.id === onlyFid))) {
     if (!state.offerings.some(o => o.term === term && o.facultyId === f.id)) continue;
-    if (state.consult.some(c => c.facultyId === f.id && c.term === term)) continue; // keep what is already set
     const lim = limits(state, f);
-    const tryPlace = parts => {
-      const placed = [];
-      for (const mins of parts) {
-        let got = null;
-        for (const day of [0, 1, 2, 3, 4]) {
-          if (placed.some(p => p.day === day)) continue;
-          for (let start = R.first; start + mins <= lim.latest && !got; start += R.step) {
-            const m = { day, start, end: start + mins };
-            const busy = state.offerings.some(o => o.term === term && o.facultyId === f.id && (o.meetings || []).some(x => x.day === day && x.start < m.end && m.start < x.end));
-            const off = parseBlocks(f.unavailable).some(b => b.day === day && b.start < m.end && m.start < b.end);
-            const lunch = m.start < R.lunch.start + R.lunchMin && m.end > R.lunch.start; // keep the start of the lunch window free
-            if (!busy && !off && !lunch) got = m;
+    const blocked = parseBlocks(f.unavailable).concat(state.designations.filter(d => d.facultyId === f.id).flatMap(d => parseBlocks(d.office)));
+    for (const kind of blockKinds(f)) {
+      if (state.consult.some(c => c.facultyId === f.id && c.term === term && blockKind(c) === kind)) continue; // keep what is already set
+      const hours = kind === 'Consultation' ? consH : 3;
+      const mine = () => state.consult.filter(c => c.facultyId === f.id && c.term === term);
+      const free = m => !state.offerings.some(o => o.term === term && o.facultyId === f.id && (o.meetings || []).some(x => x.day === m.day && x.start < m.end && m.start < x.end))
+        && !blocked.some(b => b.day === m.day && b.start < m.end && m.start < b.end)
+        && !mine().some(c => c.day === m.day && c.start < m.end && m.start < c.end)
+        && !(R.keepFree ? m.start < R.keepFree.end && R.keepFree.start < m.end : m.start < R.lunch.start + R.lunchMin && m.end > R.lunch.start)
+        && m.start >= R.first && m.end <= lim.latest;
+      const tryPlace = parts => {
+        const placed = [];
+        // prefer days with fewer blocks already, so research, extension and consultation spread across the week
+        const days = [0, 1, 2, 3, 4].sort((a, b) => mine().filter(c => c.day === a).length - mine().filter(c => c.day === b).length);
+        for (const mins of parts) {
+          let got = null;
+          for (const day of days) {
+            if (placed.some(p => p.day === day)) continue;
+            for (let start = R.first; start + mins <= lim.latest && !got; start += R.step) { const m = { day, start, end: start + mins }; if (free(m)) got = m; }
+            if (got) break;
           }
-          if (got) break;
+          if (!got) return null;
+          placed.push(got);
         }
-        if (!got) return null;
-        placed.push(got);
-      }
-      return placed;
-    };
-    const res = tryPlace([hours * 60]) || tryPlace([hours * 30, hours * 30]);
-    if (res) res.forEach(m => state.consult.push({ facultyId: f.id, term, ...m }));
-    else missed.push(f);
+        return placed;
+      };
+      const res = tryPlace([hours * 60]) || tryPlace([hours * 30, hours * 30]);
+      if (res) res.forEach(m => state.consult.push({ facultyId: f.id, term, kind, ...m }));
+      else missed.push({ f, kind });
+    }
   }
   return missed;
 }
+export const placeConsultation = (state, term) => placeBlocks(state, term).map(x => x.f);
 
 // A short fingerprint of a faculty member's program, to know if it changed after printing.
 export function programHash(state, fid, term) {
   const parts = state.offerings.filter(o => o.term === term && o.facultyId === fid).map(o => o.code + o.label + (o.meetings || []).map(m => [m.day, m.start, m.end, m.room].join('.')).join(',')).sort();
-  (state.consult || []).filter(c => c.facultyId === fid && c.term === term).forEach(c => parts.push('c' + c.day + '.' + c.start));
+  (state.consult || []).filter(c => c.facultyId === fid && c.term === term).forEach(c => parts.push(blockKind(c) + c.day + '.' + c.start));
   let h = 0; for (const ch of parts.join('|')) h = (h * 31 + ch.charCodeAt(0)) | 0;
   return String(h);
 }
