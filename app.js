@@ -276,7 +276,7 @@ function viewSchedule() {
     <div class="row"><button class="btn main" data-act="generate">Generate schedule</button><button class="btn quiet" data-act="clearsched">Clear times</button></div></div>
     <div class="row" style="margin-bottom:16px"><div class="seg" role="group" aria-label="Show schedule by">${[['faculty', 'Faculty'], ['section', 'Section'], ['room', 'Room']].map(([k, l]) => `<button aria-pressed="${ui.lens === k}" data-act="lens" data-v="${k}">${l}</button>`).join('')}</div>
     <select data-act="ent" aria-label="Choose which schedule to show">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === ui.ent ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
-    ${f ? `<a class="btn sm" href="#print/${f.id}">Print faculty program</a>` : ''}
+    <button class="btn sm" data-act="print">Print this schedule</button>${f ? `<a class="btn sm quiet" href="#print/${f.id}">Faculty program</a>` : ''}
     <span class="small muted" style="margin-left:auto"><span class="key ok-k"></span> Fits <span class="key warn-k"></span> Fits with a cost <span class="key err-k"></span> Blocked · shown while you drag a class</span></div>
     <div class="cols"><div style="flex:1;min-width:0"><div class="week" id="week" style="--days:${days};--hour:${px}px"><div class="hd"></div>${L.DAYS.slice(0, days).map(d => `<div class="hd">${d}</div>`).join('')}<div class="times" style="height:${y(end)}px">${times.join('')}</div>${cols}</div></div>
     <aside class="panel" style="width:340px;flex:none">
@@ -284,7 +284,10 @@ function viewSchedule() {
       ${noFac.length ? `<p class="small muted" style="margin:0">${noFac.length} classes of this section have no faculty yet. Assign them on Loading first.</p>` : ''}
       <h3>Checks</h3>
       ${errs.length || warns.length ? `<ul class="issues">${errs.concat(warns).map(x => `<li class="${x.level === 'error' ? 'err' : 'warn'}"><b>${esc(x.o.code)} ${esc(x.o.label)}</b>, ${esc(meetText(x.m))}: ${esc(x.text)}</li>`).join('')}</ul>` : `<p class="ok" style="margin:0">No clashes or rule problems in this view.</p>`}
-      <p class="small muted" style="margin:0">Shaded band: lunch window. Red outline: a rule is broken. Drag a class to move it, or click it to edit days, times and room.</p></aside></div>`;
+      <p class="small muted" style="margin:0">Shaded band: lunch window. Red outline: a rule is broken. Drag a class to move it, or click it to edit days, times and room.</p></aside></div>
+    <div class="print"><div class="sheet">${sheetHead(ui.lens === 'faculty' ? 'CLASS SCHEDULE' : ui.lens === 'section' ? 'SECTION SCHEDULE' : 'ROOM SCHEDULE')}<p style="text-align:center"><b>${esc((opts.find(o => o[0] === ui.ent) || [, ''])[1])}</b></p>
+      ${printWeek(mts.map(m => m).concat(cons.map(c => ({ ...c, cons: true }))), ui.lens === 'faculty' ? 'room' : ui.lens === 'room' ? 'faculty' : 'both')}
+      <p class="small">Printed ${new Date().toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' })}</p></div></div>`;
 }
 const SCHED_END = 18 * 60, HOUR_PX = 48;
 // Sessions of a class that have no time yet, from its subject's lecture and lab hours.
@@ -381,7 +384,7 @@ function viewFaculty(id) {
   const fl = ui.ffilter || '';
   const rows = S().faculty.filter(f => !fl || (f.status || 'Not set') === fl).slice().sort((a, b) => a.last.localeCompare(b.last));
   const statuses = [...new Set(S().faculty.map(f => f.status || 'Not set'))].sort();
-  return `<div class="pagehead"><div><h1>Faculty</h1><p>${active().length} active faculty members · ${esc(term())}</p></div><button class="btn main" data-act="addfac">Add faculty member</button></div>
+  return `<div class="pagehead"><div><h1>Faculty</h1><p>${active().length} active faculty members · ${esc(term())}</p></div><div class="row"><a class="btn" href="#print/all">Print all programs</a><button class="btn main" data-act="addfac">Add faculty member</button></div></div>
     <div class="row" style="gap:6px;margin-bottom:16px" role="group" aria-label="Filter by status"><button class="fchip" data-act="ffilter" data-v="" aria-pressed="${!fl}">All</button>${statuses.map(s => `<button class="fchip" data-act="ffilter" data-v="${esc(s)}" aria-pressed="${fl === s}">${esc(s)}</button>`).join('')}</div>
     <div class="gallery">${rows.map(f => { const h = L.loadOf(S(), f.id, term()), lim = L.limits(S(), f); const d = S().designations.filter(x => x.facultyId === f.id); const field = [...fieldsOf(f)][0]; const [fg, bg] = PILL[field] || ['#d9cbb4', '#26221f'];
       const ev = ui.vaultKey && (ui.vaultData.records.find(r => r.facultyId === f.id && r.term === term()));
@@ -490,25 +493,56 @@ function shrink(file, max, type = 'image/jpeg') {
 }
 
 // ---------- Print ----------
-function viewPrint(id) {
-  const f = facOf(id); if (!f) return '<div class="empty">Choose a faculty member first.</div>';
+// One faculty program sheet (legal size, 8.5 × 13 in).
+function programSheet(f) {
   const st = S().settings; const mine = termOfferings().filter(o => o.facultyId === f.id); const lim = L.limits(S(), f);
   const rows = mine.flatMap(o => { const s = subj(o.code) || {}; const ms = o.meetings && o.meetings.length ? o.meetings : [null];
     return ms.map((m, i) => `<tr><td>${i ? '' : esc(o.code)}</td><td>${i ? '' : esc(s.title || '')}</td><td>${esc(o.label)}${o.kind === 'svc' ? ' (' + esc(o.college) + ')' : ''}</td><td>${m ? L.DAYS[m.day] : ''}</td><td>${m ? L.fmt(m.start) + ' to ' + L.fmt(m.end) : 'To be set'}</td><td>${m ? esc(m.room || (o.kind === 'svc' ? 'Receiving college' : '')) : ''}</td><td>${i ? '' : (s.lec || 0)}</td><td>${i ? '' : (s.lab || 0)}</td><td>${i ? '' : (s.units || '')}</td></tr>`); }).join('');
   const total = mine.reduce((a, o) => a + hrs(o), 0);
   const cons = S().consult.filter(c => c.facultyId === f.id && c.term === term());
   const consRows = cons.map(c => `<tr><td colspan="3">Consultation hours</td><td>${L.DAYS[c.day]}</td><td>${L.fmt(c.start)} to ${L.fmt(c.end)}</td><td colspan="4"></td></tr>`).join('');
-  const des = S().designations.filter(d => d.facultyId === f.id);
-  const sig = k => { const parts = (st[k] || '').split(/,\s*/); let n = parts.shift() || ''; while (parts.length && /^([A-Z]{2,5}|[A-Za-z]+\.[A-Za-z.]*|MSc|MA|MS|PhD|EdD|DPA)$/.test(parts[0])) n += ', ' + parts.shift(); return `<div class="sigbox"><span>${esc(k)}:</span><div class="line"><b>${esc(n)}</b><br>${esc(parts.join(', '))}</div></div>`; };
-  return `<div class="pagehead"><div><h1>Faculty program</h1><p>${esc(fullName(f))} · ${esc(term())}. Use your browser's print command, or the button.</p></div><div class="row"><a class="btn quiet" href="#faculty/${f.id}">Back</a><button class="btn main" data-act="print" data-id="${f.id}">Print</button></div></div>
-  <div class="card print" style="display:block;background:#fff;color:#000">
-    <div style="text-align:center"><b>${esc(st.University || '')}</b><br>${esc(st.College || '')}<br>${esc(st.Department || '')}<br><br><b>FACULTY PROGRAM</b><br>${esc(term())}</div><br>
-    <table><tbody><tr><td>Name: <b>${esc(fullName(f))}${f.post ? ', ' + esc(f.post) : ''}</b></td><td>Status: ${esc(f.status)}</td><td>Rank: ${esc(f.rank)}</td></tr>
+  const des = S().designations.filter(d => d.facultyId === f.id && d.title);
+  const meets = mine.flatMap(o => (o.meetings || []).map(m => ({ ...m, o }))).concat(cons.map(c => ({ ...c, cons: true })));
+  return `<div class="sheet">${sheetHead('FACULTY PROGRAM')}
+    <table><tbody><tr><td>Name: <b>${esc(f.first)} ${f.mi ? esc(f.mi) + '. ' : ''}${esc(f.last)}${f.post ? ', ' + esc(f.post) : ''}</b></td><td>Status: ${esc(f.status)}</td><td>Rank: ${esc(f.rank)}</td></tr>
     <tr><td colspan="3">Designation: ${des.map(d => esc(d.title) + ' (' + d.deload + ' hrs deloading)').join(', ') || 'None'}</td></tr></tbody></table><br>
     <table><thead><tr><th>Code</th><th>Descriptive title</th><th>Section</th><th>Day</th><th>Time</th><th>Room</th><th>Lec</th><th>Lab</th><th>Units</th></tr></thead><tbody>${rows || '<tr><td colspan="9">No classes assigned.</td></tr>'}${consRows}</tbody></table>
     <p>Total contact hours: <b>${total}</b> · Standard: ${lim.std} · Cap: ${lim.cap}</p>
-    <div class="sig"><div class="sigbox"><span>Conforme:</span><div class="line"><b>${esc(f.first)} ${f.mi ? esc(f.mi) + '. ' : ''}${esc(f.last)}${f.post ? ', ' + esc(f.post) : ''}</b><br>Faculty</div></div>${['Prepared by', 'Noted by', 'Recommending approval', 'Approved by'].filter(k => st[k]).map(sig).join('')}</div>
-  </div>`;
+    ${meets.length ? printWeek(meets, 'room') : ''}
+    <div class="sig"><div class="sigbox"><span>Conforme:</span><div class="line"><b>${esc(f.first)} ${f.mi ? esc(f.mi) + '. ' : ''}${esc(f.last)}${f.post ? ', ' + esc(f.post) : ''}</b><br>Faculty</div></div>${['Prepared by', 'Noted by', 'Recommending approval', 'Approved by'].filter(k => st[k]).map(signatory).join('')}</div></div>`;
+}
+function sheetHead(title, sub) { const st = S().settings; return `<div class="shead"><b>${esc(st.University || '')}</b><br>${esc(st.College || '')}<br>${esc(st.Department || '')}<br><br><b>${esc(title)}</b><br>${esc(sub || term())}</div>`; }
+function signatory(k) { const st = S().settings; const parts = (st[k] || '').split(/,\s*/); let n = parts.shift() || ''; while (parts.length && /^([A-Z]{2,5}|[A-Za-z]+\.[A-Za-z.]*|MSc|MA|MS|PhD|EdD|DPA)$/.test(parts[0])) n += ', ' + parts.shift(); return `<div class="sigbox"><span>${esc(k)}:</span><div class="line"><b>${esc(n)}</b><br>${esc(parts.join(', '))}</div></div>`; }
+// A timetable grid in 30-minute rows, the way schedules are posted on a door.
+// show: what each cell names besides the subject: 'room', 'faculty' or 'both'.
+function printWeek(meets, show) {
+  const R = L.rules(S().settings); const step = 30; const start = R.first;
+  const end = Math.max(17 * 60, ...meets.map(m => m.end)); const days = R.saturday && meets.some(m => m.day === 5) ? 6 : 5;
+  const taken = {}; let rows = '';
+  for (let t = start; t < end; t += step) {
+    let tr = `<tr><th class="tcol">${L.fmt(t).replace(' ', '&nbsp;')}</th>`;
+    for (let d = 0; d < days; d++) {
+      if (taken[d + ':' + t]) continue;
+      const m = meets.find(x => x.day === d && x.start <= t && t < x.end && (x.start === t || t === start));
+      if (!m) { tr += '<td></td>'; continue; }
+      const span = Math.ceil((m.end - Math.max(m.start, t)) / step);
+      for (let k = 1; k < span; k++) taken[d + ':' + (t + k * step)] = 1;
+      const who = m.cons ? '' : [show !== 'faculty' && (m.room || (m.o.kind === 'svc' ? m.o.college : '')), show !== 'room' && facOf(m.o.facultyId) && facOf(m.o.facultyId).last].filter(Boolean).join(' · ');
+      tr += m.cons ? `<td rowspan="${span}" class="pc cons">Consultation</td>` : `<td rowspan="${span}" class="pc"><b>${esc(m.o.code)}${m.kind === 'lab' ? ' (lab)' : ''}</b><br>${esc(m.o.label)}${who ? '<br>' + esc(who) : ''}</td>`;
+    }
+    rows += tr + '</tr>';
+  }
+  return `<table class="pweek"><thead><tr><th class="tcol">Time</th>${L.DAYS.slice(0, days).map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+function viewPrint(id) {
+  if (id === 'all') {
+    const fs = active().filter(f => termOfferings().some(o => o.facultyId === f.id)).sort((a, b) => a.last.localeCompare(b.last));
+    return `<div class="pagehead"><div><h1>All faculty programs</h1><p>${fs.length} programs · ${esc(term())} · legal size (8.5 × 13 in), one per page</p></div><div class="row"><a class="btn quiet" href="#faculty">Back</a><button class="btn main" data-act="printall">Print all</button></div></div>
+      <div class="print preview">${fs.map(programSheet).join('') || '<p>No faculty member has classes this term.</p>'}</div>`;
+  }
+  const f = facOf(id); if (!f) return '<div class="empty">Choose a faculty member first.</div>';
+  return `<div class="pagehead"><div><h1>Faculty program</h1><p>${esc(fullName(f))} · ${esc(term())} · legal size (8.5 × 13 in)</p></div><div class="row"><a class="btn quiet" href="#faculty/${f.id}">Back</a><button class="btn main" data-act="print" data-id="${f.id}">Print</button></div></div>
+  <div class="print preview">${programSheet(f)}</div>`;
 }
 
 // ---------- Evaluation (locked) ----------
@@ -797,6 +831,7 @@ document.addEventListener('click', async e => {
   if (a === 'delfac') { const n = termOfferings().filter(o => o.facultyId === id).length; if (dlg.open) dlg.close(); if (confirm(`Delete ${fullName(facOf(id))}?${n ? ` Their ${n} classes this term go back to Leftovers.` : ''} To keep the record, set Active to No instead.`)) { update(s => { s.faculty = s.faculty.filter(f => f.id !== id); s.designations = s.designations.filter(d => d.facultyId !== id); s.offerings.forEach(o => { if (o.facultyId === id) { o.facultyId = null; if (o.setting !== 'Fixed') o.meetings = []; } }); }, 'Delete faculty'); location.hash = '#faculty'; } }
   if (a === 'adddes') update(s => s.designations.push({ facultyId: id, title: '', deload: 0, office: '', memo: '', start: new Date().toISOString().slice(0, 10), end: '' }), 'Add designation');
   if (a === 'print') { if (id) logProgram(id, { hash: L.programHash(S(), id, term()), at: new Date().toISOString(), signed: false }); setTimeout(() => window.print(), 50); }
+  if (a === 'printall') { const at = new Date().toISOString(); active().filter(f => termOfferings().some(o => o.facultyId === f.id)).forEach(f => logProgram(f.id, { hash: L.programHash(S(), f.id, term()), at, signed: false })); setTimeout(() => window.print(), 50); }
   if (a === 'emailed') setTimeout(() => logProgram(id, { emailed: new Date().toISOString() }), 300);
   if (a === 'suggest') { const st = S().students.find(x => x.id === decodeURIComponent(location.hash.split('/')[1])); const r = L.suggestLoad(S(), st, term()); ui.adv = { sid: st.id, items: r.picked.map(p => ({ code: p.code, offeringId: p.o ? p.o.id : null })) }; render(); toast(`Suggested ${r.picked.length} subjects, ${r.units} units. Adjust, then save.`); }
   if (a === 'advadd') { const own = termOfferings().find(o => o.code === b.dataset.code && o.kind === 'own'); ui.adv.items.push({ code: b.dataset.code, offeringId: own ? own.id : null }); render(); }

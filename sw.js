@@ -1,6 +1,6 @@
 // Keeps PLATE working offline. Online: always fetch fresh files (and refresh the offline copy). Offline: use the copy.
 // Raise VERSION whenever files change.
-const VERSION = 'plate-v2.1.1';
+const VERSION = 'plate-v2.2.0';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'logic.js', 'store.js', 'vault.js', 'seed.json', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'fonts/inter.woff2', 'fonts/archivo.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
