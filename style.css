@@ -309,3 +309,9 @@ dialog .av { width: 28px; height: 28px; font-size: 11px; vertical-align: middle;
 .chip.st-confirmed { color: var(--ok); border-color: rgba(166,232,198,0.4); } .chip.st-offered { color: var(--warn); border-color: rgba(233,195,122,0.4); } .chip.st-waiting { color: var(--tx3); }
 .chip.warn { color: var(--warn); border-color: rgba(233,195,122,0.4); }
 .print .pweek .pc.pin { background: #fff; border-style: dashed; }
+.ulogo { width: 44px; height: 44px; border-radius: 12px; flex: none; border: 1px dashed var(--line2); background: color-mix(in srgb, var(--cc, #3a3530) 22%, transparent); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; overflow: hidden; }
+.ulogo span { font: 700 12px Inter, sans-serif; color: var(--tx2); letter-spacing: .02em; }
+.ulogo.has { border-color: transparent; background: transparent; } .ulogo.has.ondark { background: #ece7df; border-radius: 50%; padding: 4px; }
+.ulogo img { width: 100%; height: 100%; object-fit: contain; }
+.ccard { border-top: 3px solid var(--cc, var(--line)); }
+.ccname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

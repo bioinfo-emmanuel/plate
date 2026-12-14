@@ -401,12 +401,19 @@ function viewServicing(sub) {
   const view = sub === 'incoming' ? 'incoming' : 'outgoing';
   const reqs = S().servicing.filter(r => r.term === term());
   const offs = termOfferings().filter(o => o.kind === 'svc'); const inc = termIncoming();
-  const seg = `<div class="seg" role="group" aria-label="Direction" style="margin-bottom:16px"><button aria-pressed="${view === 'outgoing'}" data-go="#servicing">We teach them · ${offs.length}</button><button aria-pressed="${view === 'incoming'}" data-go="#servicing/incoming">They teach our sections · ${inc.length}</button></div>`;
+  const seg = `<div class="seg" role="group" aria-label="Direction" style="margin-bottom:16px"><button aria-pressed="${view === 'outgoing'}" data-go="#servicing">CAS → Other Colleges · ${offs.length}</button><button aria-pressed="${view === 'incoming'}" data-go="#servicing/incoming">Other Colleges → CAS · ${inc.length}</button></div>`;
   if (view === 'incoming') return `<div class="pagehead"><div><h1>Servicing</h1><p>${esc(term())} · ${inc.filter(o => o.status === 'Confirmed').length} of ${inc.length} incoming classes confirmed</p></div><div class="row"><a class="btn quiet" href="#term/providers">Providers</a></div></div>${seg}${incomingPanel(inc)}`;
   const byCol = {}; offs.forEach(o => { const c = byCol[o.college] = byCol[o.college] || { n: 0, staffed: 0, hrs: 0 }; c.n++; c.hrs += hrs(o); if (o.facultyId) c.staffed++; });
   return `<div class="pagehead"><div><h1>Servicing</h1><p>${esc(term())} · ${reqs.length} requests, ${offs.length} sections</p></div></div>${seg}
-    ${Object.keys(byCol).length ? `<div class="grid" style="margin-bottom:16px">${Object.entries(byCol).map(([c, v]) => `<div class="card"><div class="row">${dot(c)}<b>${esc(c)}</b><span class="small muted">${esc(college(c).name)}</span></div><div class="row" style="margin-top:8px"><span class="num" style="font-size:28px">${v.staffed}/${v.n}</span><span class="sub small">sections staffed · ${v.hrs} hrs</span></div></div>`).join('')}</div>` : ''}
+    ${Object.keys(byCol).length ? `<div class="grid" style="margin-bottom:16px">${Object.entries(byCol).map(([c, v]) => `<div class="card ccard" style="--cc:${esc(college(c).hex)}"><div class="row" style="flex-wrap:nowrap">${unitLogo('college:' + c, c)}<div style="min-width:0"><b>${esc(c)}</b><div class="small muted ccname">${esc(college(c).name)}</div></div></div>
+      <div class="row" style="margin-top:12px;align-items:baseline"><span class="num" style="font-size:28px">${v.staffed}/${v.n}</span><span class="sub small">sections staffed · ${v.hrs} hrs</span></div>${meter(v.staffed, { std: v.n, cap: v.n })}</div>`).join('')}</div>` : ''}
     ${editTable('servicing')}`;
+}
+// A college or unit logo, uploaded once and kept with the data; until then, its initials in the college color.
+function unitLogo(key, label) {
+  const s = S(); const url = s.logos[key]; const dark = (s.logoMeta[key] || {}).dark;
+  const ini = /^[A-Z]{2,6}$/.test(label) ? label : String(label).replace(/\(.*\)/, '').split(/[\s-]+/).filter(w => /^[A-Z]/.test(w)).map(w => w[0]).join('').slice(0, 4) || String(label).slice(0, 3);
+  return `<button class="ulogo ${url ? 'has' : ''} ${dark ? 'ondark' : ''}" data-act="logo" data-name="${esc(key)}" title="${url ? 'Change' : 'Upload'} the ${esc(label)} logo">${url ? `<img src="${url}" alt="${esc(label)} logo">` : `<span>${esc(ini)}</span>`}</button>`;
 }
 const inTime = o => (o.meetings || []).map(meetText).join('; ');
 function incomingPanel(inc) {
@@ -415,8 +422,8 @@ function incomingPanel(inc) {
   const chip = st => `<span class="chip st-${st.toLowerCase()}">${st}</span>`;
   return `<p class="small muted" style="margin:0 0 12px">Generate schedule holds a slot for each waiting class after placing your own; those holds are what you offer. When a unit sends its own time, set it and mark it confirmed. Confirmed times are fixed, and your classes are placed around them.</p>
   ${Object.entries(by).sort().map(([unit, list]) => { const conf = list.filter(o => o.status === 'Confirmed').length, off = list.filter(o => o.status === 'Offered').length;
-    return `<section class="panel" style="margin-bottom:16px"><div class="ph"><div><h3>${esc(unit)}</h3><span class="small muted">${list.length} classes · ${conf} confirmed · ${off} offered · ${list.length - conf - off} waiting</span></div>
-      <div class="row">${off ? `<a class="btn sm" href="#print/offer/${encodeURIComponent(unit)}">Offer sheet</a><a class="btn sm quiet" href="${esc(offerEmail(unit, list))}" target="_blank" rel="noopener">Draft email</a><button class="btn sm quiet" data-act="confirmall" data-v="${esc(unit)}">Confirm all offered</button>` : ''}</div></div>
+    return `<section class="panel" style="margin-bottom:16px"><div class="ph"><div class="row" style="flex-wrap:nowrap">${unitLogo('unit:' + unit, unit)}<div><h3>${esc(unit)}</h3><span class="small muted">${list.length} classes · ${conf} confirmed · ${off} offered · ${list.length - conf - off} waiting</span></div>
+      </div><div class="row">${off ? `<a class="btn sm" href="#print/offer/${encodeURIComponent(unit)}">Offer sheet</a><a class="btn sm quiet" href="${esc(offerEmail(unit, list))}" target="_blank" rel="noopener">Draft email</a><button class="btn sm quiet" data-act="confirmall" data-v="${esc(unit)}">Confirm all offered</button>` : ''}</div></div>
       <table class="t"><thead><tr><th>Section</th><th>Subject</th><th class="n">Hrs</th><th>Status</th><th>Time</th><th>Their faculty</th><th></th></tr></thead><tbody>${list.sort((x, y) => x.label.localeCompare(y.label) || x.code.localeCompare(y.code)).map(o => `<tr><td>${esc(o.label)}</td><td>${esc(o.code)}</td><td class="n">${o.hours}</td><td>${chip(o.status || 'Waiting')}</td><td class="small">${esc(inTime(o)) || '<span class="muted">—</span>'}</td><td class="small">${esc(o.theirFaculty || '')}</td><td style="width:1%"><button class="btn sm" data-act="inedit" data-id="${o.id}">${o.status === 'Confirmed' ? 'Edit' : 'Set their time'}</button></td></tr>`).join('')}</tbody></table></section>`; }).join('')}`;
 }
 function offerEmail(unit, list) {
@@ -1103,7 +1110,7 @@ document.addEventListener('click', async e => {
   if (a === 'rec') recordDialog(b.dataset.coll, b.dataset.rid, b.dataset.fid);
   if (a === 'unqual') update(s => { const f = s.faculty.find(x => x.id === id); f.quals = f.quals.filter(c => c !== b.dataset.code); }, 'Edit qualified subjects');
   if (a === 'logodel') update(s => { delete s.logos[b.dataset.name]; delete s.logoMeta[b.dataset.name]; }, 'Remove logo');
-  if (a === 'logo') { const name = b.dataset.name; const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.onchange = async () => { try { const url = await shrink(inp.files[0], name.startsWith('__') ? 240 : 96, 'image/png'); const dark = await isDarkLogo(url); update(s => { s.logos[name] = url; s.logoMeta[name] = { dark }; }, 'Add logo'); } catch (err) { alert(err.message); } }; inp.click(); }
+  if (a === 'logo') { const name = b.dataset.name; const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.onchange = async () => { try { const url = await shrink(inp.files[0], name.startsWith('__') ? 240 : /^(college|unit):/.test(name) ? 160 : 96, 'image/png'); const dark = await isDarkLogo(url); update(s => { s.logos[name] = url; s.logoMeta[name] = { dark }; }, 'Add logo'); } catch (err) { alert(err.message); } }; inp.click(); }
   if ((a === 'adddes' || a === 'delrow') && ui.editing && dlg.open) setTimeout(() => editDialog(ui.editing, true), 0);
   if (a === 'lock') lockVault();
   if (a === 'evalfac') { ui.evalFac = id; render(); }
