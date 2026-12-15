@@ -429,3 +429,5 @@ body.noscroll { overflow: hidden; }
 .flyghost > * { background: transparent !important; border: 0 !important; }
 .flyghost > * { width: 100%; height: 100%; margin: 0 !important; }
 @media (prefers-reduced-motion: reduce) { .btn, .gcard, .ccard, .sec, .tdot { transition: none; } .btn:active, .sec:active { transform: none; } .gcard:hover, .ccard:hover { transform: none; } }
+
+.t td select { min-width: 92px; }

@@ -80,14 +80,15 @@ function syncOfferings(s) {
   for (const r of s.servicing.filter(x => x.term === T)) {
     // Each section is a numbered slot that keeps its faculty and times; names fill the slots in order when they arrive.
     const names = L.expandSections(r.names);
-    const n = Math.max(names.length, +r.count || 0);
+    const n = Math.max(names.length, +r.count || 0) || (r.code ? 1 : 0); // no count and no names yet: one provisional section
+    const tbc = !names.length && !(+r.count);
     const mine = s.offerings.filter(x => x.kind === 'svc' && x.requestId === r.id);
     mine.filter(x => x.slot == null).forEach(x => { const i = names.indexOf(x.label); x.slot = i >= 0 ? i : (() => { let k = 0; while (mine.some(y => y.slot === k)) k++; return k; })(); });
     for (let i = 0; i < n; i++) {
       let o = mine.find(x => x.slot === i);
       if (!o) { o = { id: uid(), term: T, kind: 'svc', requestId: r.id, slot: i, facultyId: null, meetings: [] }; s.offerings.push(o); mine.push(o); }
       const timeChanged = o.setting === 'Fixed' && (o.days !== r.days || o.start !== r.start || o.end !== r.end);
-      Object.assign(o, { label: names[i] || L.slotLabel(r, i), code: r.code, college: r.college, students: +r.students || 0, program: r.program, setting: r.setting || 'Open', days: r.days || '', start: r.start || '', end: r.end || '', building: r.building || '' });
+      Object.assign(o, { label: names[i] || L.slotLabel(r, i), countTbc: tbc, code: r.code, college: r.college, students: +r.students || 0, program: r.program, setting: r.setting || 'Open', days: r.days || '', start: r.start || '', end: r.end || '', building: r.building || '' });
       if (o.setting === 'Fixed') { const fixed = fixedMeetings(o); if (timeChanged || !o.meetings.length) o.meetings = fixed; }
       keep.add(o.id);
     }
@@ -246,7 +247,7 @@ function viewLoading() {
       const on = ui.ticked.includes(o.id); const after = cur.h + tickedHrs + (on ? 0 : hrs(o)); const clash = fixedClash(o, f);
       const blocked = !on && (after > cur.lim.cap || !!clash);
       const fit = clash ? `<span class="err">${esc(clash)}</span>` : after > cur.lim.cap ? `<span class="err">Load would be ${after} hrs, above the cap of ${cur.lim.cap}</span>` : `<span class="ok">${on ? 'Selected · ' : ''}Load becomes ${after} hrs · ${L.status(after, cur.lim)}</span>`;
-      return `<button class="sec" draggable="true" data-drag="sec" data-act="tick" data-id="${o.id}" aria-pressed="${on}" aria-disabled="${blocked}"><span class="box" aria-hidden="true">${on ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#1a1206" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>' : ''}</span><span style="flex:1"><span class="row" style="gap:8px"><b>${esc(o.label)}</b>${dot(o.college)}<span class="small muted">${esc(o.college)} · ${o.students || '?'} students · ${hrs(o)} hrs</span>${timeLabel(o)}</span><span class="small">${fit}</span></span></button>`;
+      return `<button class="sec" draggable="true" data-drag="sec" data-act="tick" data-id="${o.id}" aria-pressed="${on}" aria-disabled="${blocked}"><span class="box" aria-hidden="true">${on ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#1a1206" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>' : ''}</span><span style="flex:1"><span class="row" style="gap:8px"><b>${esc(o.label)}</b>${dot(o.college)}<span class="small muted">${esc(o.college)}${o.program ? ' ' + esc(o.program) : ''} · ${o.students ? o.students + ' students' : 'class size not given'} · ${hrs(o)} hrs</span>${o.countTbc ? '<span class="chipd warn">Count to confirm</span>' : ''}${timeLabel(o)}</span><span class="small">${fit}</span></span></button>`;
     }).join('')}</div>` : ''}</div>`;
   }).join('') : `<div class="empty">${open.length ? 'No open sections match the search or the selected fields.' : 'Every class this term has a faculty member.'}</div>`;
   // Steps: 1 is current until you pick someone; then 1 and 2 show a tick and 3 is current.
@@ -414,7 +415,7 @@ function meetingDialog(id) {
 // ---------- Faculty form: a Google Form faculty fill in, and an import that shows every change first ----------
 // Question titles are shared by the form script and the import, so the response sheet's columns match.
 const FQ = { last: 'Last name', first: 'First name', mi: 'Middle initial', post: 'Postnominals (for example MSc, PhD)', emp: 'Employee number', email: 'Work email',
-  status: 'Employment status', rank: 'Academic rank', hired: 'Date hired', spec: 'Fields of specialization',
+  status: 'Employment status', rank: 'Academic rank', hired: 'Year hired', spec: 'Fields of specialization',
   quals: 'Subjects you are qualified to teach', c1: 'First choice of subject', c2: 'Second choice of subject', c3: 'Third choice of subject',
   unav: 'Times you cannot teach', heat: 'Avoid rooms that are hot in the afternoon', ground: 'Prefer ground-floor rooms',
   aff: 'Professional affiliations', ach: 'Research, extension, trainings and awards',
@@ -454,7 +455,7 @@ function createPlateFacultyForm() {
   text(Q.town, true); text(Q.province, true);
   form.addMultipleChoiceItem().setTitle(Q.status).setChoiceValues(['Permanent', 'Temporary', 'COS', 'Part-time']).setRequired(true);
   form.addListItem().setTitle(Q.rank).setChoiceValues(RANKS).setRequired(true);
-  form.addDateItem().setTitle(Q.hired).setHelpText('Your first day of service at the university.');
+  form.addTextItem().setTitle(Q.hired).setHelpText('The year you started at the university, for example 2019.').setValidation(FormApp.createTextValidation().requireNumberBetween(1950, 2100).setHelpText('Enter a year, for example 2019').build());
   text(Q.spec, false, 'Separate with commas, for example: Ecology, Microbiology');
 
   page('Education', 'Start with your highest degree. Leave the second and third degree blank if they do not apply.');
@@ -512,7 +513,7 @@ function facultyChanges(rows) {
     const fid = f ? f.id : 'new-' + uid().slice(0, 6);
     const items = [];
     // details
-    const det = { last, first, mi: g('mi'), post: g('post'), emp, email: g('email'), sex: g('sex'), mobile: g('mobile'), town: g('town'), province: g('province'), status: g('status'), rank: g('rank') === 'Not applicable' ? '' : g('rank'), hired: isoDate(g('hired')), spec: g('spec'), heat: g('heat'), ground: g('ground') };
+    const det = { last, first, mi: g('mi'), post: g('post'), emp, email: g('email'), sex: g('sex'), mobile: g('mobile'), town: g('town'), province: g('province'), status: g('status'), rank: g('rank') === 'Not applicable' ? '' : g('rank'), hired: (g('hired').match(/(19|20)\d\d/) || [''])[0], spec: g('spec'), heat: g('heat'), ground: g('ground') };
     const un = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => { const v = val(r, FQ.unav + ' [' + d + ']'); const am = v.includes(FQ_COLS[0]), pm = v.includes(FQ_COLS[1]); return am && pm ? d : am ? d + ' before 12:00 PM' : pm ? d + ' after 12:00 PM' : ''; }).filter(Boolean).join('; ');
     if (head.some(h => h.startsWith(FQ.unav + ' ['))) det.unavailable = un;
     const labels = Object.fromEntries(FAC_FIELDS.map(([k, l]) => [k, l]));
@@ -571,8 +572,8 @@ function facultyFormDialog() {
 }
 function importReview(people) {
   const withChanges = people.filter(p => p.items.length), same = people.length - withChanges.length;
-  dlg.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:14px;max-width:720px"><div><h2>Review faculty answers</h2><p class="sub small" style="margin:4px 0 0">${people.length} ${people.length === 1 ? 'response' : 'responses'}. ${withChanges.length ? 'Untick anything you do not want to save.' : 'Nothing to change.'}${same ? ` ${same} already ${same === 1 ? 'matches' : 'match'} PLATE.` : ''}</p></div>
-    ${withChanges.map((p, pi) => `<section class="panel imp"><div class="ph"><h3>${esc(p.name)}</h3><span class="small ${p.isNew ? 'warn' : 'muted'}">${p.isNew ? 'Not in PLATE yet: adds a new faculty member' : 'Matched by ' + p.how}</span></div>
+  dlg.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:14px;max-width:720px"><div><h2>Review ${people[0] && people[0].kind === 'student' ? 'student' : 'faculty'} answers</h2><p class="sub small" style="margin:4px 0 0">${people.length} ${people.length === 1 ? 'response' : 'responses'}. ${withChanges.length ? 'Untick anything you do not want to save.' : 'Nothing to change.'}${same ? ` ${same} already ${same === 1 ? 'matches' : 'match'} PLATE.` : ''}</p></div>
+    ${withChanges.map((p, pi) => `<section class="panel imp"><div class="ph"><h3>${esc(p.name)}</h3><span class="small ${p.isNew ? 'warn' : 'muted'}">${p.isNew ? `Not in PLATE yet: adds a new ${p.kind === 'student' ? 'student' : 'faculty member'}` : 'Matched by ' + p.how}</span></div>
       ${p.items.map((it, ii) => `<label class="row small impline"><input type="checkbox" data-imp="${pi}.${ii}" checked><span>${esc(it.text)}</span></label>`).join('')}</section>`).join('')}
     <div class="row" style="justify-content:flex-end"><button class="btn quiet" value="cancel">Cancel</button>${withChanges.length ? '<button class="btn main" value="save">Save ticked changes</button>' : ''}</div></form>`;
   dlg.onclose = () => { if (dlg.open) return; const ticked = [...dlg.querySelectorAll('[data-imp]:checked')].map(x => x.dataset.imp.split('.').map(Number)); dlg.onclose = null;
@@ -580,10 +581,11 @@ function importReview(people) {
     let n = 0; const added = [];
     update(st => { st._f = {}; st.faculty.forEach(f => { st._f[f.id] = f; });
       for (const [pi, ii] of ticked) { const p = withChanges[pi];
-        if (p.isNew && !st._f[p.fid]) { const nf = { id: p.fid, emp: '', sex: '', mobile: '', town: '', province: '', last: '', first: '', mi: '', post: '', status: '', rank: '', email: '', hired: '', spec: '', quals: [], latestEnd: '', heat: '', ground: '', unavailable: '', active: 'Yes', photo: '' }; st.faculty.push(nf); st._f[p.fid] = nf; added.push(p.name); }
+        if (p.isNew && p.kind !== 'student' && !st._f[p.fid]) { const nf = { id: p.fid, emp: '', sex: '', mobile: '', town: '', province: '', last: '', first: '', mi: '', post: '', status: '', rank: '', email: '', hired: '', spec: '', quals: [], latestEnd: '', heat: '', ground: '', unavailable: '', active: 'Yes', photo: '' }; st.faculty.push(nf); st._f[p.fid] = nf; added.push(p.name); }
         p.items[ii].apply(st); n++; }
-      delete st._f; }, 'Import faculty form');
-    toast(`Saved ${n} ${n === 1 ? 'change' : 'changes'}${added.length ? `, including ${added.length} new faculty ${added.length === 1 ? 'member' : 'members'}` : ''}.`); };
+      delete st._f; }, withChanges[0].kind === 'student' ? 'Import student form' : 'Import faculty form');
+    const newSt = new Set(ticked.map(([pi]) => withChanges[pi]).filter(p => p.isNew && p.kind === 'student').map(p => p.name)).size;
+    toast(`Saved ${n} ${n === 1 ? 'change' : 'changes'}${added.length ? `, including ${added.length} new faculty ${added.length === 1 ? 'member' : 'members'}` : ''}${newSt ? `, including ${newSt} new ${newSt === 1 ? 'student' : 'students'}` : ''}.`); };
   dlg.returnValue = ''; dlg.showModal();
 }
 
@@ -665,6 +667,105 @@ function motionRun(snap, keep) {
       to.animate([{ opacity: 0 }, { opacity: 0, offset: 0.7 }, { opacity: 1 }], { duration: 620 + i * 90, easing: EASE });
       const mv = `translate(${r1.left - f.rect.left}px,${r1.top - f.rect.top}px) scale(${r1.width / f.rect.width},${r1.height / f.rect.height})`;
       g.animate([{ transform: 'none', opacity: 1 }, { transform: mv, opacity: 1, offset: 0.8 }, { transform: mv, opacity: 0 }], { duration: 620, delay: i * 90, easing: EASE, fill: 'both' }).onfinish = () => g.remove(); }); }
+}
+
+// ---------- Student form: irregular students tell PLATE their situation; the import shows every change first ----------
+const SQ = { id: 'Student number', last: 'Last name', first: 'First name', mi: 'Middle initial', email: 'School email', mobile: 'Mobile number',
+  program: 'Program', level: 'Current year level', curYear: 'Curriculum year', type: 'Which best describes you this term?',
+  prevProgram: 'If you shifted: your previous program', prevSchool: 'If you transferred: your previous school', lastTerm: 'If you are returning: the last term you were enrolled',
+  retake: 'Subjects you need to take again', notes: 'Anything else the Program Chairperson should know' };
+const SQ_TYPES = [['Shiftee', 'Shiftee: I moved from another program'], ['Returnee', 'Returnee: I am coming back after a leave or a break'], ['Transferee', 'Transferee: I came from another school'], ['Retaking a subject', 'Retaking a subject: same program and school, but I need to take a subject again']];
+function studentFormScript() {
+  const s = S(); const programs = [...new Set(s.curriculum.map(c => c.program))]; const years = [...new Set(s.curriculum.map(c => c.year))].sort();
+  const subj = Object.fromEntries(s.subjects.map(x => [x.code, x])); const codes = [...new Set(s.curriculum.map(c => c.code))].sort();
+  const options = codes.map(c => subj[c] ? subjOption(subj[c]) : c);
+  return `// Creates the PLATE irregular student form and its response sheet in your Google Drive.
+// 1. Go to script.google.com, choose New project, delete what is there and paste all of this.
+// 2. Choose Run (createPlateStudentForm). Allow access when Google asks.
+// 3. Open Execution log: it lists the link to send to students, the link to edit the form, and the response sheet.
+function createPlateStudentForm() {
+  const Q = ${JSON.stringify(SQ)};
+  const TYPES = ${JSON.stringify(SQ_TYPES.map(t => t[1]))};
+  const PROGRAMS = ${JSON.stringify(programs)}, YEARS = ${JSON.stringify(years)}, SUBJECTS = ${JSON.stringify(options)};
+  const form = FormApp.create('Irregular student information')
+    .setDescription('Pampanga State University, College of Arts and Sciences. Fill this in if you are a shiftee, a returnee, a transferee, or retaking a subject, so your Program Chairperson can plan your subjects for the term. It takes about five minutes. You can edit your answers later with the link shown after you submit.')
+    .setAllowResponseEdits(true).setProgressBar(true);
+  const text = (t, req, help) => form.addTextItem().setTitle(t).setRequired(!!req).setHelpText(help || '');
+  const page = (t, help) => form.addPageBreakItem().setTitle(t).setHelpText(help || '');
+
+  form.addSectionHeaderItem().setTitle('About you');
+  text(Q.id, true, 'As printed on your registration form.');
+  text(Q.last, true); text(Q.first, true); text(Q.mi);
+  text(Q.email, false, 'Your university email address.');
+  form.addTextItem().setTitle(Q.mobile).setHelpText('Optional. For example 09171234567')
+    .setValidation(FormApp.createTextValidation().requireTextMatchesPattern('(0|[+]63)9[0-9]{9}').setHelpText('Enter an 11-digit mobile number, for example 09171234567').build());
+  form.addListItem().setTitle(Q.program).setChoiceValues(PROGRAMS).setRequired(true);
+  form.addMultipleChoiceItem().setTitle(Q.level).setChoiceValues(['1', '2', '3', '4', '5']).setRequired(true);
+  form.addListItem().setTitle(Q.curYear).setChoiceValues(YEARS.concat(['Not sure'])).setHelpText('The year of the curriculum you follow. Choose Not sure if you do not know.');
+
+  page('Your situation');
+  form.addMultipleChoiceItem().setTitle(Q.type).setChoiceValues(TYPES).setRequired(true);
+  text(Q.prevProgram, false, 'Answer only if you shifted.');
+  text(Q.prevSchool, false, 'Answer only if you transferred.');
+  text(Q.lastTerm, false, 'Answer only if you are returning. For example: 1st semester 2024-2025');
+
+  page('Subjects', 'Tick any subject you did not pass, dropped, or have an incomplete grade in. Leave blank if none.');
+  form.addCheckboxItem().setTitle(Q.retake).setChoiceValues(SUBJECTS);
+  form.addParagraphTextItem().setTitle(Q.notes).setHelpText('Optional.');
+
+  const sheet = SpreadsheetApp.create('Irregular student responses (PLATE)');
+  form.setDestination(FormApp.DestinationType.SPREADSHEET, sheet.getId());
+  Logger.log('Send this link to students: ' + form.getPublishedUrl());
+  Logger.log('Edit the form: ' + form.getEditUrl());
+  Logger.log('Responses sheet: ' + sheet.getUrl());
+}
+`;
+}
+function studentChanges(rows) {
+  const s = S(); const head = rows[0].map(h => h.trim()); const col = t => head.indexOf(t);
+  const val = (r, t) => { const i = col(t); return i < 0 ? '' : String(r[i] || '').trim(); };
+  const byId = new Map(); for (const r of rows.slice(1)) { const k = val(r, SQ.id); if (k) byId.set(k.toUpperCase(), r); }
+  const subj = s.subjects; const codes = new Set(s.curriculum.map(c => c.code).concat(subj.map(x => x.code)));
+  const out = [];
+  for (const r of byId.values()) {
+    const g = k => val(r, SQ[k]); const id = g('id');
+    const st0 = s.students.find(x => String(x.id).trim().toUpperCase() === id.toUpperCase());
+    const sid = st0 ? st0.id : id;
+    const ensure = st => { let x = st.students.find(y => y.id === sid); if (!x) { x = { id: sid, last: '', first: '', program: 'BS Biology', curYear: '', level: '', type: 'Irregular', status: 'Active' }; st.students.push(x); } return x; };
+    const typeAns = g('type'); const type = (SQ_TYPES.find(t => t[1] === typeAns) || SQ_TYPES.find(t => typeAns.startsWith(t[0])) || [''])[0];
+    const det = { last: g('last'), first: g('first'), mi: g('mi'), email: g('email'), mobile: g('mobile'), program: g('program'), level: g('level'), curYear: g('curYear') === 'Not sure' ? '' : g('curYear'), type, prevProgram: g('prevProgram'), prevSchool: g('prevSchool'), lastTerm: g('lastTerm'), notes: g('notes') };
+    const LBL = { last: 'Last name', first: 'First name', mi: 'Middle initial', email: 'School email', mobile: 'Mobile number', program: 'Program', level: 'Year level', curYear: 'Curriculum', type: 'Type', prevProgram: 'Previous program', prevSchool: 'Previous school', lastTerm: 'Last term enrolled', notes: 'Note' };
+    const items = [];
+    for (const [k, v] of Object.entries(det)) { if (!v) continue; const old = st0 ? String(st0[k] || '') : ''; if (v === old) continue;
+      items.push({ text: `${LBL[k]}: ${st0 && old ? old + ' → ' : ''}${v}`, apply: st => { ensure(st)[k] = v; } }); }
+    // subjects to take again: marked To retake unless already passed or credited
+    const ra = val(r, SQ.retake);
+    const retake = [...new Set(subj.filter(x => ra.includes(subjOption(x))).map(x => x.code).concat(ra.split(', ').map(x => x.split(' · ')[0].trim()).filter(c => codes.has(c))))];
+    const rec = c => s.records.find(x => x.studentId === sid && x.code === c);
+    const marks = retake.filter(c => { const x = rec(c); return !x || !['Passed', 'Credited', 'To retake'].includes(x.result); });
+    const skipped = retake.filter(c => { const x = rec(c); return x && ['Passed', 'Credited'].includes(x.result); });
+    if (marks.length) items.push({ text: `Marks to retake: ${marks.join(', ')}`, apply: st => { ensure(st); marks.forEach(c => { st.records = st.records.filter(x => !(x.studentId === sid && x.code === c)); st.records.push({ studentId: sid, code: c, result: 'To retake', term: st.term }); }); } });
+    if (skipped.length) items.push({ text: `Listed to retake but already recorded as passed or credited, left as is: ${skipped.join(', ')}`, apply: () => {} });
+    out.push({ kind: 'student', fid: sid, isNew: !st0, how: 'student number', name: [det.last, det.first].filter(Boolean).join(', ') || id, items });
+  }
+  return out;
+}
+function studentFormDialog() {
+  dlg.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:16px;max-width:640px"><div><h2>Student form</h2><p class="sub small" style="margin:4px 0 0">Irregular students fill in a Google Form: shiftees, returnees, transferees and students retaking a subject. You download the answers and PLATE shows every change before anything is saved.</p></div>
+    <section class="panel"><h3>1. Create the form (once a term)</h3><ol class="small steps"><li>Copy the script below. It already lists your programs, curricula and subjects.</li><li>Go to <b>script.google.com</b>, choose <b>New project</b>, delete what is there and paste.</li><li>Choose <b>Run</b> and allow access. The <b>Execution log</b> shows the link to send to students and the response sheet.</li></ol>
+      <div class="row"><button type="button" class="btn" data-ff="copy">Copy script</button><span class="small muted" data-ff="copied"></span></div></section>
+    <section class="panel"><h3>2. Import the answers</h3><ol class="small steps"><li>Open the response sheet, then <b>File → Download → Comma-separated values (.csv)</b>.</li><li>Choose that file here. You review each change before it is saved.</li></ol>
+      <label class="btn" style="align-self:flex-start">Choose CSV file<input type="file" accept=".csv,text/csv" data-ff="file" hidden></label><span class="small err" data-ff="err"></span></section>
+    <div class="row" style="justify-content:flex-end"><button class="btn quiet" value="cancel">Close</button></div></form>`;
+  dlg.onclick = async e => { const b = e.target.closest('[data-ff=copy]'); if (!b) return; const txt = studentFormScript();
+    try { await navigator.clipboard.writeText(txt); dlg.querySelector('[data-ff=copied]').textContent = 'Copied. Paste it into a new Apps Script project.'; }
+    catch { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'width:100%;height:160px'; b.closest('section').append(ta); ta.select(); dlg.querySelector('[data-ff=copied]').textContent = 'Select all of the text below and copy it.'; } };
+  dlg.onchange = async e => { const t = e.target; if (t.dataset.ff !== 'file' || !t.files[0]) return;
+    const rows = parseCsv(await t.files[0].text()); const err = dlg.querySelector('[data-ff=err]');
+    if (rows.length < 2 || !rows[0].some(h => h.trim() === SQ.id)) { err.textContent = 'This file does not look like the student form responses. Download the response sheet as CSV and try again.'; return; }
+    const people = studentChanges(rows); dlg.onclick = dlg.onchange = dlg.onclose = null; dlg.close(); importReview(people); };
+  dlg.onclose = () => { dlg.onclick = dlg.onchange = dlg.onclose = null; };
+  dlg.returnValue = ''; dlg.showModal();
 }
 
 // ---------- Generate: choice, progress overlay, three options ----------
@@ -819,10 +920,10 @@ function conflictDialog(oid, base, m) {
 }
 
 // ---------- Servicing ----------
-const SVC_COLS = [['college', 'College', 'select', () => S().colleges.map(c => c.code)], ['program', 'Program'], ['code', 'Subject', 'combo'], ['count', 'No. of sections', 'number'], ['names', 'Section names or ranges'], ['students', 'Students each', 'number'], ['setting', 'Time setting', 'select', () => ['Open', 'Within', 'Fixed']], ['days', 'Days'], ['start', 'Start'], ['end', 'End'], ['building', 'Building'], ['contact', 'Contact person'], ['received', 'Date received', 'date']];
+const SVC_COLS = [['college', 'College', 'select', () => S().colleges.map(c => c.code)], ['program', 'Program (optional)'], ['code', 'Subject', 'combo'], ['count', 'No. of sections', 'number'], ['names', 'Section names or ranges'], ['students', 'Students each', 'number'], ['setting', 'Time setting', 'select', () => ['Open', 'Within', 'Fixed']], ['days', 'Days'], ['start', 'Start'], ['end', 'End'], ['building', 'Building'], ['contact', 'Contact person'], ['received', 'Date received', 'date']];
 TABLES.providers = { title: 'Units that teach our sections', note: 'Click a logo square to upload the unit\'s logo. Subjects in your sections\' curricula that the department does not teach become incoming classes. Codes starting with these prefixes go to the unit (first match wins). Hours: weekly hours of each class. Days: Saturday or Weekdays.', add: () => ({ prefixes: '', unit: '', hours: 3, days: 'Weekdays', contact: '' }),
   cols: [['logo', 'Logo', 'logo'], ['prefixes', 'Code prefixes'], ['unit', 'Unit'], ['hours', 'Hours a week', 'number'], ['days', 'Days', 'select', () => ['Weekdays', 'Saturday']], ['contact', 'Contact email']] };
-TABLES.servicing = { title: 'Requests from other colleges', note: 'Section names: leave blank and PLATE numbers the sections (CBS-STS 01, 02 …); fill them in later and they keep their faculty and times. Ranges work: BSA 1A-1F, BSBA 1A-1J. A split works: BSA x6, BSBA x10. A pasted list works too. Time setting: Fixed means the college gave exact days and times. Within means it gave a window. Open means PLATE picks. Rooms are left to the receiving college.', filter: x => x.term === term(), add: () => ({ id: uid(), term: term(), college: 'CBS', program: '', code: 'STS103', count: 1, names: '', students: 45, setting: 'Open', days: '', start: '', end: '', building: '', contact: '', received: new Date().toISOString().slice(0, 10) }), cols: SVC_COLS };
+TABLES.servicing = { title: 'Requests from other colleges', note: 'Program and section names are optional. Leave the names blank and PLATE numbers the sections (CBS-STS 01, 02 …); if the college has not said how many sections yet, leave the number blank too and PLATE holds one section, marked Count to confirm, that you can already load. fill them in later and they keep their faculty and times. Ranges work: BSA 1A-1F, BSBA 1A-1J. A split works: BSA x6, BSBA x10. A pasted list works too. Time setting: Fixed means the college gave exact days and times. Within means it gave a window. Open means PLATE picks. Rooms are left to the receiving college.', filter: x => x.term === term(), add: () => ({ id: uid(), term: term(), college: 'CBS', program: '', code: 'STS103', count: 1, names: '', students: 45, setting: 'Open', days: '', start: '', end: '', building: '', contact: '', received: new Date().toISOString().slice(0, 10) }), cols: SVC_COLS };
 function viewServicing(sub) {
   const view = sub === 'incoming' ? 'incoming' : 'outgoing';
   const reqs = S().servicing.filter(r => r.term === term());
@@ -891,7 +992,7 @@ function offerSheet(unit) {
   return `<div class="pagehead"><div><h1>Offer sheet</h1><p>${esc(unit)} · ${esc(term())} · legal size</p></div><div class="row"><a class="btn quiet" href="#servicing/incoming">Back</a><button class="btn main" data-act="print">Print</button></div></div>${printBox(doc('Proposed Class Schedules', body), true)}`;
 }
 // ---------- Faculty ----------
-const FAC_FIELDS = [['last', 'Last name'], ['first', 'First name'], ['mi', 'Middle initial'], ['post', 'Postnominals'], ['emp', 'Employee no.'], ['sex', 'Sex assigned at birth', ['', 'Female', 'Male']], ['mobile', 'Mobile number'], ['town', 'Municipality or city'], ['province', 'Province'], ['status', 'Status', ['', 'Permanent', 'Temporary', 'COS', 'Part-time']], ['rank', 'Academic rank'], ['email', 'Work email'], ['hired', 'Date hired', 'date'], ['spec', 'Specializations'], ['latestEnd', 'Latest end time (blank uses the rule)'], ['heat', 'Avoid hot rooms', ['', 'Yes', 'No']], ['ground', 'Prefers ground floor', ['', 'Yes', 'No']], ['unavailable', 'Unavailable times (e.g. Tue after 3:00 PM; Fri 1:00 to 4:00 PM)'], ['active', 'Active', ['Yes', 'No']]];
+const FAC_FIELDS = [['last', 'Last name'], ['first', 'First name'], ['mi', 'Middle initial'], ['post', 'Postnominals'], ['emp', 'Employee no.'], ['sex', 'Sex assigned at birth', ['', 'Female', 'Male']], ['mobile', 'Mobile number'], ['town', 'Municipality or city'], ['province', 'Province'], ['status', 'Status', ['', 'Permanent', 'Temporary', 'COS', 'Part-time']], ['rank', 'Academic rank'], ['email', 'Work email'], ['hired', 'Year hired', 'number'], ['spec', 'Specializations'], ['latestEnd', 'Latest end time (blank uses the rule)'], ['heat', 'Avoid hot rooms', ['', 'Yes', 'No']], ['ground', 'Prefers ground floor', ['', 'Yes', 'No']], ['unavailable', 'Unavailable times (e.g. Tue after 3:00 PM; Fri 1:00 to 4:00 PM)'], ['active', 'Active', ['Yes', 'No']]];
 function viewFaculty(id) {
   if (id) return facultyProfile(id);
   const fl = ui.ffilter || '';
@@ -907,7 +1008,9 @@ function viewFaculty(id) {
         ${f.spec ? `<span class="small muted gspec">${esc(f.spec)}</span>` : ''}
         ${meter(h, lim, f)}<span class="row small" style="justify-content:space-between"><span class="sub">${h} of ${lim.std} hrs · ${L.status(h, lim)}</span>${d.length ? `<span class="chipd">${esc(d[0].title)}</span>` : ''}</span></div></a>`; }).join(''))()}</div>`;
 }
-const serviceYears = f => { if (!f.hired) return null; const y = (Date.now() - Date.parse(f.hired)) / 3.156e10; return y >= 0 ? Math.floor(y) : null; };
+// Years of service from the year hired: the current year minus the year hired.
+const hiredYear = f => { const m = String(f.hired || '').match(/(19|20)\d\d/); return m ? +m[0] : null; };
+const serviceYears = f => { const y = hiredYear(f); if (y == null) return null; const n = new Date().getFullYear() - y; return n >= 0 ? n : null; };
 function tile(label, val, badge) { return `<div class="at"><div class="atl"><span>${esc(label)}</span>${badge ? `<span class="bd">${esc(badge)}</span>` : ''}</div><div class="atv" title="${esc(val)}">${esc(val || '—')}</div></div>`; }
 function miniWeek(f) {
   const s = S(), R = L.rules(s.settings), H = 28, T0 = R.first, T1 = 17 * 60; const y = t => (t - T0) / 60 * H;
@@ -948,7 +1051,7 @@ function facultyProfile(id) {
         <div class="row" style="margin-top:10px"><a class="btn main" href="#print/${f.id}">Print program</a><a class="btn" href="${esc(emailUrl(f))}" target="_blank" rel="noopener" data-act="emailed" data-id="${f.id}">Draft email</a>
         <label class="check small"><input type="checkbox" data-signed="${f.id}" ${lg.signed && !ps.changed ? 'checked' : ''} ${lg.hash && !ps.changed ? '' : 'disabled'}> Signed</label></div></div></div>
     <div class="row" style="justify-content:space-between;margin:18px 0 10px"><b style="font-weight:600">Profile</b><button class="btn sm" data-act="editfac" data-id="${f.id}">Edit details</button></div>
-    <div class="ats">${tile('Service', yrs == null ? 'Hire date not set' : yrs + (yrs === 1 ? ' year' : ' years'), f.hired ? 'since ' + f.hired.slice(0, 4) : '')}${tile('Specialization', specs[0] || 'Not set', specs.length > 1 ? '+' + (specs.length - 1) : '')}${tile('Preparations', plural(new Set(mine.map(o => o.code)).size, 'subject'))}${tile('Ends by', L.fmt(lim.latest))}
+    <div class="ats">${tile('Service', yrs == null ? 'Year hired not set' : yrs + (yrs === 1 ? ' year' : ' years'), hiredYear(f) ? 'since ' + hiredYear(f) : '')}${tile('Specialization', specs[0] || 'Not set', specs.length > 1 ? '+' + (specs.length - 1) : '')}${tile('Preparations', plural(new Set(mine.map(o => o.code)).size, 'subject'))}${tile('Ends by', L.fmt(lim.latest))}
       ${tile('Consultation', cons.filter(c => L.blockKind(c) === 'Consultation').map(c => L.DAYS[c.day] + ' ' + L.fmt(c.start)).join(', ') || 'Not set yet')}${tile('Office hours', des.map(d => d.office).filter(Boolean).join('; ') || 'None')}${tile('Rank', f.rank || 'Not set', sameRank ? sameRank + ' of ' + act.length : '')}${tile('Status', f.status || 'Not set', sameStatus ? sameStatus + ' of ' + act.length : '')}</div>
   </div>
   <div class="por" style="background:${bg || '#1e1b18'};color:${fg}">${f.photo ? `<img src="${f.photo}" alt="Portrait of ${esc(f.first)} ${esc(f.last)}">` : `<span>${esc(initials(f))}</span>`}<div class="porbtns"><label class="porbtn">${f.photo ? 'Change portrait' : 'Add a portrait'}<input type="file" accept="image/*" data-photo="${f.id}" hidden></label>${f.photo ? `<button class="porbtn" data-act="recrop" data-id="${f.id}">Adjust crop</button><button class="porbtn" data-act="delphoto" data-id="${f.id}">Remove</button>` : ''}</div></div></section>
@@ -1367,13 +1470,14 @@ function prefPanel(f) {
     <p class="small muted" style="margin:0">Choices show on Loading. Generate schedule tries the preferred days and times first.</p></section>`;
 }
 // ---------- Students (advising) ----------
-const RESULTS = ['', 'Passed', 'Credited', 'Enrolled', 'Failed', 'Dropped', 'Incomplete'];
-TABLES.students = { title: 'Students', note: 'Irregular students, transferees and shiftees you advise. Open a student to record grades and plan the term.', add: () => ({ id: 'New-' + uid().slice(0, 4), last: '', first: '', program: 'BS Biology', curYear: '2018', level: '2', type: 'Irregular', status: 'Active' }),
-  cols: [['id', 'Student no.'], ['last', 'Last name'], ['first', 'First name'], ['program', 'Program', 'select', () => [...new Set(S().curriculum.map(c => c.program))]], ['curYear', 'Curriculum', 'select', () => [...new Set(S().curriculum.map(c => c.year))]], ['level', 'Year level', 'select', () => ['1', '2', '3', '4', '5']], ['type', 'Type', 'select', () => ['Irregular', 'Transferee', 'Shiftee', 'Returnee']], ['status', 'Status', 'select', () => ['Active', 'On leave', 'Graduated', 'Inactive']]] };
+const RESULTS = ['', 'Passed', 'Credited', 'Enrolled', 'To retake', 'Failed', 'Dropped', 'Incomplete'];
+const STUDENT_TYPES = ['Irregular', 'Shiftee', 'Returnee', 'Transferee', 'Retaking a subject'];
+TABLES.students = { title: 'Students', note: 'Irregular students, shiftees, returnees, transferees and students retaking a subject. Open a student to record grades and plan the term.', add: () => ({ id: 'New-' + uid().slice(0, 4), last: '', first: '', program: 'BS Biology', curYear: '2018', level: '2', type: 'Irregular', status: 'Active' }),
+  cols: [['id', 'Student no.'], ['last', 'Last name'], ['first', 'First name'], ['program', 'Program', 'select', () => [...new Set(S().curriculum.map(c => c.program))]], ['curYear', 'Curriculum', 'select', () => [...new Set(S().curriculum.map(c => c.year))]], ['level', 'Year level', 'select', () => ['1', '2', '3', '4', '5']], ['type', 'Type', 'select', () => STUDENT_TYPES], ['status', 'Status', 'select', () => ['Active', 'On leave', 'Graduated', 'Inactive']]] };
 function viewStudents(id) {
   if (id) return studentProfile(id);
   const list = S().students;
-  return `<div class="pagehead"><div><h1>Students</h1><p>${list.length} students in advising · ${esc(term())}</p></div></div>
+  return `<div class="pagehead"><div><h1>Students</h1><p>${list.length} students in advising · ${esc(term())}</p></div><div class="row"><button class="btn" data-act="stuform">Student form</button></div></div>
     ${editTable('students')}
     ${list.length ? `<div class="grid" style="margin-top:16px">${list.map(st => { const adv = S().advised.find(a => a.studentId === st.id && a.term === term());
       return `<a class="card" href="#students/${encodeURIComponent(st.id)}" style="text-decoration:none"><b style="font-weight:600">${esc(st.last)}, ${esc(st.first)}</b><span class="small sub" style="display:block">${esc(st.program)} · year ${esc(st.level)} · ${esc(st.type)}</span><span class="small ${adv ? 'ok' : 'muted'}">${adv ? 'Advised · ' + adv.items.length + ' subjects' : 'Not advised yet this term'}</span></a>`; }).join('')}</div>` : ''}`;
@@ -1389,7 +1493,7 @@ function studentProfile(id) {
   const picked = draft.items.map(it => ({ ...it, o: s.offerings.find(o => o.id === it.offeringId) }));
   const clashOf = it => it.o && picked.find(p => p !== it && p.o && p.o.meetings.some(a => it.o.meetings.some(b => a.day === b.day && a.start < b.end && b.start < a.end)));
   const sectionSel = it => { const own = s.offerings.filter(o => o.term === T && o.code === it.code && o.kind === 'own'); return own.length ? `<select data-advsec="${esc(it.code)}" style="max-width:100%">${own.map(o => `<option value="${o.id}" ${o.id === it.offeringId ? 'selected' : ''}>${esc(o.label)} · ${shortTimes(o)}</option>`).join('')}</select>` : `<span class="small muted">${subj(it.code) ? 'No section this term yet' : 'Offered by another department'}</span>`; };
-  return `<div class="pagehead"><div class="row" style="flex-wrap:nowrap"><a class="btn quiet sm" href="#students">Students</a><div><h1>${esc(st.last)}, ${esc(st.first)}</h1><p>${esc(st.id)} · ${esc(st.program)} ${esc(st.curYear)} curriculum · year ${esc(st.level)} · ${esc(st.type)}</p></div></div>
+  return `<div class="pagehead"><div class="row" style="flex-wrap:nowrap"><a class="btn quiet sm" href="#students">Students</a><div><h1>${esc(st.last)}, ${esc(st.first)}</h1><p>${esc(st.id)} · ${esc(st.program)} ${esc(st.curYear)} curriculum · year ${esc(st.level)} · ${esc(st.type)}${st.prevProgram ? ' · from ' + esc(st.prevProgram) : ''}${st.prevSchool ? ' · from ' + esc(st.prevSchool) : ''}${st.lastTerm ? ' · last enrolled ' + esc(st.lastTerm) : ''}</p>${st.notes ? `<p class="small muted" style="margin-top:4px">Note from the student: ${esc(st.notes)}</p>` : ''}</div></div>
     <div class="row"><button class="btn" data-act="suggest">Suggest a load</button><button class="btn main" data-act="saveadv" ${draft.items.length ? '' : 'aria-disabled="true"'}>Save advised load</button><button class="btn quiet" data-act="print">Print advising slip</button></div></div>
     ${(() => { const hasRec = s.records.some(r => r.studentId === st.id), saved = s.advised.find(a => a.studentId === st.id && a.term === T);
       const same = saved && JSON.stringify(saved.items) === JSON.stringify(draft.items); ui.advSteps = [hasRec ? 'done' : 'now', same ? 'done' : hasRec ? 'now' : '']; return ''; })()}
@@ -1522,6 +1626,7 @@ document.addEventListener('click', async e => {
   if (a === 'lens') { ui.lens = b.dataset.v; ui.ent = null; render(); }
   if (a === 'generate') startGenerate();
   if (a === 'facform') facultyFormDialog();
+  if (a === 'stuform') studentFormDialog();
   if (a === 'clearsched' && confirm('Clear the days and times of every class, the consultation, research and extension blocks, and offered slots for incoming classes this term? Fixed servicing times and confirmed incoming times are kept. You can undo this.')) update(s => { s.offerings.forEach(o => { if (o.term !== s.term) return; if (o.kind === 'in') { if (o.status !== 'Confirmed') { o.meetings = []; o.status = 'Waiting'; } return; } if (o.setting !== 'Fixed') { o.meetings = []; delete o.lecSplit; } }); s.consult = s.consult.filter(c => c.term !== s.term); }, 'Clear times');
   if (a === 'editmeet') { const ob = S().offerings.find(x => x.id === id); if (ob && ob.kind === 'in') incomingDialog(id); else meetingDialog(id); }
   if (a === 'inedit') incomingDialog(id);
