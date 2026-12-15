@@ -67,6 +67,9 @@ export function rules(settings) {
     lunchOpts: String(g('Lunch hour options') || '12:00 PM to 1:00 PM; 1:00 PM to 2:00 PM').split(/[;\n]/).map(x => windowOf(x.trim())).filter(w => w[0] != null && w[1] != null).map(w => ({ start: w[0], end: w[1] })),
     // labs permanent faculty do not use in the afternoon
     permLabs: String(g('Labs permanent faculty do not use in the afternoon') ?? 'CAS-SCI LAB, CAS-CHEMLAB').split(',').map(x => x.trim().toUpperCase()).filter(Boolean),
+    // subjects kept out of the hot hours (PE): code prefixes, and the hours they avoid
+    hotSubj: String(g('Subjects kept out of the hot hours') ?? 'PE, PATHFIT').split(',').map(x => x.trim().toUpperCase()).filter(Boolean),
+    hotWins: String(g('Hot hours for those subjects') || '11:00 AM to 1:00 PM').split(/[;\n]/).map(x => windowOf(x.trim())).filter(w => w[0] != null && w[1] != null).map(w => ({ start: w[0], end: w[1] })),
     permLabWin: (() => { const w = windowOf(g('Afternoon hours for that lab rule') || '1:00 PM to 4:00 PM'); return { start: w[0] ?? 780, end: w[1] ?? 960 }; })(),
     straight: (+g('Maximum straight teaching hours') || 4.5) * 60,
     common: parseBlocks(common.replace(/\s+to\s+/i, ' to ')),
@@ -77,6 +80,8 @@ export function rules(settings) {
 export const isCOS = f => /cos|contract|part/i.test(f.status || '');
 // One of the lunch hour options stays free among these meetings (all on one day).
 export function lunchFree(R, list) { return !R.lunchOpts.length || R.lunchOpts.some(w => !list.some(x => x.start < w.end && w.start < x.end)); }
+// PE and similar subjects stay out of the hot hours (around noon and mid-afternoon, Term → Rules).
+export function hotBlocked(R, code, m) { const c = String(code || '').toUpperCase().replace(/\s+/g, ''); return R.hotSubj.some(p => c.startsWith(p.replace(/\s+/g, ''))) && R.hotWins.some(w => m.start < w.end && w.start < m.end); }
 // Permanent faculty stay out of the science and chemistry labs from 1 to 4 PM (Term → Rules).
 export function permLabBlocked(R, f, room, m) { return !!(f && room && /^permanent/i.test(f.status || '') && R.permLabs.includes(String(room).toUpperCase()) && m.start < R.permLabWin.end && R.permLabWin.start < m.end); }
 export function hoursOfSubject(s) { return s ? (+s.lec || 0) + (+s.lab || 0) : 0; }
@@ -153,6 +158,7 @@ export function checkMeeting(state, o, m, ignoreIndex = -1) {
   const others = allMeetings(state, o.term).filter(x => !(x.o.id === o.id && x.i === ignoreIndex));
   const err = t => issues.push({ level: 'error', text: t }), warn = t => issues.push({ level: 'warn', text: t });
   if (m.day === 5 && o.kind !== 'in') warn('Saturday class (Generate never uses Saturday)');
+  if (hotBlocked(R, o.code, m)) warn(o.code + ' during the hot hours (' + R.hotWins.map(w => fmt(w.start) + '–' + fmt(w.end)).join(', ') + ')');
   if (m.start < R.first) err('Starts before ' + fmt(R.first));
   for (const x of others) {
     if (!overlap(x, m)) continue;
@@ -251,6 +257,7 @@ function bestSlot(state, o, sess, R, style = 'balanced', preferRoom = '') {
       const secDay = all.filter(x => dayOf(x) && sectionKey(x.o) === secOf).concat(own, [m0]);
       const facDay = all.filter(x => dayOf(x) && x.o.facultyId === f.id).concat(own, myBlocks.filter(dayOf), [m0]);
       if (!lunchFree(R, secDay) || !lunchFree(R, facDay)) continue; } // a lunch hour stays free for students and faculty
+    if (hotBlocked(R, o.code, m0)) continue; // PE stays out of the hot hours
     let score = 0;
     const sameDay = (o.meetings || []).filter(x => x.day === day).length; score += sameDay * 40;
     const lecDays = (o.meetings || []).filter(x => x.kind === 'lec').map(x => x.day);
@@ -511,9 +518,9 @@ export function incomingSubjects(state, section, sem) {
 }
 // Hold a slot for every incoming class still waiting: a balanced week for the section, nothing in the lunch period,
 // Saturday when the provider teaches on Saturdays, ending by the students' end of day. The holds are what we offer.
-export function holdIncoming(state, term) {
+export function holdIncoming(state, term, only = null) {
   const R = rules(state.settings); const endDay = toMin(state.settings['Latest end for students'] || '5:00 PM') || 1020;
-  const todo = state.offerings.filter(o => o.term === term && o.kind === 'in' && o.status !== 'Confirmed' && !(o.meetings || []).length);
+  const todo = state.offerings.filter(o => o.term === term && o.kind === 'in' && o.status !== 'Confirmed' && !(o.meetings || []).length && (!only || only(o)));
   const held = [], failed = [];
   const sectionMins = (o, day) => allMeetings(state, term).filter(m => sectionKey(m.o) === sectionKey(o) && m.day === day).reduce((a, m) => a + m.end - m.start, 0);
   for (const o of todo) {
@@ -522,9 +529,12 @@ export function holdIncoming(state, term) {
     let best = null, bestScore = Infinity;
     for (const day of days) for (let start = R.first; start + mins <= endDay; start += R.step) {
       const m = { kind: 'lec', day, start, end: start + mins, room: '' };
+      if (hotBlocked(R, o.code, m)) continue; // PE stays out of the hot hours
       if (!lunchFree(R, allMeetings(state, term).filter(x => x.day === day && sectionKey(x.o) === sectionKey(o)).concat([m]))) continue;
       if (checkMeeting(state, o, m).some(x => x.level === 'error')) continue;
-      const score = sectionMins(o, day) / 30 + (start - R.first) / 120;
+      // spread one unit's classes across times, so it is not asked for many sections at once
+      const same = allMeetings(state, term).filter(x => x.o.kind === 'in' && x.o.provider === o.provider && x.day === day && x.start < m.end && m.start < x.end).length;
+      const score = sectionMins(o, day) / 30 + (start - R.first) / 120 + same * 6;
       if (score < bestScore) { bestScore = score; best = m; }
     }
     if (best) { o.meetings = [best]; o.status = 'Offered'; held.push(o); } else failed.push(o);
@@ -690,9 +700,12 @@ export function suggestFixes(state0, oid, base, m) {
 export function computeOption(base, term, mode, style) {
   const st = JSON.parse(JSON.stringify(base));
   if (mode === 'rebuild') clearUnlocked(st, term);
+  // PE and other hot-hour subjects have the fewest usable hours, so their proposed times are held first
+  const R = rules(st.settings); const hot = o => hotBlocked(R, o.code, { start: 0, end: 1440 });
+  const incHot = holdIncoming(st, term, hot);
   // rebuilding: every unlocked class is placed afresh, so new placements may shift to make room for a later class
   const r = mode === 'new' ? generate(st, term, style) : generateWithMoves(st, term, style);
-  const inc = holdIncoming(st, term); const missed = []; // research, extension and consultation time is added separately, after classes
+  const incRest = holdIncoming(st, term); const inc = { held: incHot.held.concat(incRest.held), failed: incHot.failed.concat(incRest.failed) }; const missed = []; // research, extension and consultation time is added separately, after classes
   const brief = x => ({ code: x.code, label: x.label });
   return { style, st, missed, score: termScore(st, term, base),
     r: { placed: r.placed, split: r.split.map(brief), failed: r.failed.map(brief),

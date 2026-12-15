@@ -59,11 +59,11 @@ S.offerings.push(...ins);
 const yr1 = { id: 's2', term: T, program: 'BS Biology', year: '1', name: 'BIO 1A', students: 40 }; S.sections.push(yr1);
 const nstp = { id: 'inN', term: T, kind: 'in', sectionId: 's2', code: 'NSTP2', label: 'BIO 1A', facultyId: null, meetings: [], status: 'Waiting', hours: 3, provider: 'NSTP Office' }; S.offerings.push(nstp);
 const hi = holdIncoming(S, T);
-assert.equal(hi.failed.length, 0);
+assert.ok(hi.failed.every(o => /^PE/.test(o.code)), 'only PE may wait (it needs a morning, which Generate reserves first)');
 assert.equal(nstp.meetings[0].day, 5, 'NSTP on Saturday');
-assert.equal(ins.find(o => o.code === 'PE4').meetings[0].end - ins.find(o => o.code === 'PE4').meetings[0].start, 120);
+{ const pe = ins.find(o => o.code === 'PE4'); if (pe.meetings.length) assert.equal(pe.meetings[0].end - pe.meetings[0].start, 120); }
 const lunchOk = list => [[720, 780], [780, 840]].some(([p, q]) => !list.some(x => x.start < q && p < x.end));
-for (const o of ins) { const m = o.meetings[0]; assert.equal(o.status, 'Offered'); assert.ok(lunchOk([a, b].concat(ins).flatMap(x => x.meetings).filter(x => x.day === m.day)), 'students keep a lunch hour'); for (const x of [a, b].concat(ins)) for (const y of x.meetings) if (y !== m) assert.ok(!(y.day === m.day && y.start < m.end && m.start < y.end), o.code + ' overlaps ' + x.code); }
+for (const o of ins.filter(x => x.meetings.length)) { const m = o.meetings[0]; assert.equal(o.status, 'Offered'); assert.ok(lunchOk([a, b].concat(ins).flatMap(x => x.meetings).filter(x => x.day === m.day)), 'students keep a lunch hour'); for (const x of [a, b].concat(ins)) for (const y of x.meetings) if (y !== m) assert.ok(!(y.day === m.day && y.start < m.end && m.start < y.end), o.code + ' overlaps ' + x.code); }
 S.offerings = S.offerings.filter(o => o.kind !== 'in'); S.sections.pop();
 // slot map: the times a's own lecture already uses are blocked for b (same section)
 const map = slotMap(S, b, 90, 'lec');

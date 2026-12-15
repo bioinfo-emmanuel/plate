@@ -1,7 +1,7 @@
 // Self-check for generate options, locks and suggested fixes: node tests-gen.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { generate, generateWithMoves, checkMeeting, clearUnlocked, isLocked, lockReason, suggestFixes, termScore, placeBlocks, allMeetings, sessionsMissing, bySubject, programHash } from './logic.js';
+import { computeOption, generate, generateWithMoves, checkMeeting, clearUnlocked, isLocked, lockReason, suggestFixes, termScore, placeBlocks, allMeetings, sessionsMissing, bySubject, programHash } from './logic.js';
 
 const fresh = () => {
   const S = JSON.parse(readFileSync(new URL('./seed.json', import.meta.url)));
@@ -115,5 +115,15 @@ assert.ok(scores.compact.campusDays <= scores.balanced.campusDays, 'compact uses
   for (const c of S.consult) (groups['f' + c.facultyId + c.day] = groups['f' + c.facultyId + c.day] || []).push(c);
   for (const [k, list] of Object.entries(groups)) assert.ok(free(list), 'lunch hour free ' + k);
   for (const m of all) { const f = S.faculty.find(x => x.id === m.o.facultyId); if (f && /^permanent/i.test(f.status) && ['CAS-SCI LAB', 'CAS-CHEMLAB'].includes(m.room)) assert.ok(!(m.start < 960 && 780 < m.end), 'permanent in lab 1–4 PM: ' + m.o.code); }
+}
+// proposed times for classes other colleges teach: PE held first, in the morning, spread across times
+{
+  const { S, T } = fresh();
+  for (const sec of ['BIO 1A', 'BIO 1B', 'BIO 2A']) S.offerings.push({ id: 'pe' + sec, term: T, kind: 'in', sectionId: sec, code: 'PE4', label: sec, facultyId: null, meetings: [], status: 'Waiting', hours: 2, provider: 'COE' });
+  const res = computeOption(S, T, 'rebuild', 'balanced');
+  const pe = res.st.offerings.filter(o => o.kind === 'in');
+  assert.equal(res.inc.failed.length, 0, 'every PE class gets a proposed time');
+  for (const o of pe) { const m = o.meetings[0]; assert.ok(m.end <= 660 || m.start >= 780, 'PE out of the hot hours (11 AM to 1 PM)'); assert.equal(o.status, 'Offered'); }
+  assert.ok(new Set(pe.map(o => o.meetings[0].day + ':' + o.meetings[0].start)).size > 1, 'spread across times');
 }
 console.log('Generate checks passed');

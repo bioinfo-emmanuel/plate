@@ -439,3 +439,53 @@ body.noscroll { overflow: hidden; }
 .gvst.done::after { display: none; }
 @keyframes gvblink { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .gvweek .scan, .gvst.now::after { animation: none; display: none; } }
+
+.hstats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.hstat { display: flex; flex-direction: column; gap: 4px; } .hstat .num { font-size: 40px; line-height: 1; }
+.hiregrid { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
+.hirecard .ph { align-items: flex-start; }
+@media (max-width: 900px) { .hstats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Tabs: a highlight that slides to the active tab */
+nav.main { position: relative; }
+nav.main a { position: relative; z-index: 1; }
+nav.main.has-thumb a[aria-current] { background: transparent; }
+nav.main .tabthumb { position: absolute; left: 4px; top: 4px; bottom: 4px; border-radius: var(--r-c); background: var(--s3); z-index: 0; transition: transform .34s cubic-bezier(.2,.7,.2,1), width .34s cubic-bezier(.2,.7,.2,1), opacity .2s; pointer-events: none; }
+.seg { position: relative; }
+.seg button { position: relative; z-index: 1; }
+.seg.has-thumb button[aria-pressed="true"] { background: transparent; }
+.seg .segthumb { position: absolute; left: 3px; top: 3px; bottom: 3px; border-radius: 9px; background: var(--s3); z-index: 0; pointer-events: none; }
+/* Page transitions (View Transitions API) */
+header.top { view-transition-name: header; }
+::view-transition-group(*) { animation-duration: .42s; animation-timing-function: cubic-bezier(.2,.7,.2,1); }
+::view-transition-old(header), ::view-transition-new(header) { animation: none; }
+html[data-vt="fwd"]::view-transition-old(root) { animation: vt-out-l .26s cubic-bezier(.4,0,1,1) both; }
+html[data-vt="fwd"]::view-transition-new(root) { animation: vt-in-r .36s cubic-bezier(.2,.7,.2,1) both; }
+html[data-vt="back"]::view-transition-old(root) { animation: vt-out-r .26s cubic-bezier(.4,0,1,1) both; }
+html[data-vt="back"]::view-transition-new(root) { animation: vt-in-l .36s cubic-bezier(.2,.7,.2,1) both; }
+html[data-vt="in"]::view-transition-old(root) { animation: vt-fade-out .22s ease both; }
+html[data-vt="in"]::view-transition-new(root) { animation: vt-grow-in .4s cubic-bezier(.2,.7,.2,1) both; }
+html[data-vt="out"]::view-transition-old(root) { animation: vt-shrink-out .26s ease both; }
+html[data-vt="out"]::view-transition-new(root) { animation: vt-fade-in .34s ease both; }
+@keyframes vt-out-l { to { opacity: 0; transform: translateX(-36px); } }
+@keyframes vt-in-r { from { opacity: 0; transform: translateX(48px); } }
+@keyframes vt-out-r { to { opacity: 0; transform: translateX(36px); } }
+@keyframes vt-in-l { from { opacity: 0; transform: translateX(-48px); } }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-fade-in { from { opacity: 0; } }
+@keyframes vt-grow-in { from { opacity: 0; transform: scale(.97); } }
+@keyframes vt-shrink-out { to { opacity: 0; transform: scale(.98); } }
+::view-transition-image-pair(vt-por), ::view-transition-image-pair(vt-name) { isolation: auto; }
+::view-transition-old(vt-por), ::view-transition-new(vt-por) { height: 100%; object-fit: cover; }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } nav.main .tabthumb { transition: none; } }
+::view-transition { pointer-events: none; } /* clicks during a page change reach the page, never the animation */
+
+/* Load card: mini profile with a portrait card beside the name */
+.mprof { display: flex; gap: 16px; align-items: stretch; }
+.mpor { flex: none; width: 112px; aspect-ratio: 4 / 5; border-radius: 14px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; text-decoration: none; transition: transform .2s; }
+.mpor:hover { transform: translateY(-2px); }
+.mpor img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; }
+.mpor > span { font-family: Archivo, Inter, sans-serif; font-stretch: 125%; font-weight: 700; font-size: 34px; opacity: .55; }
+.mbody { display: flex; flex-direction: column; gap: 4px; min-width: 0; justify-content: center; }
+.mbody h2 { margin: 0 0 2px; }
+@media (max-width: 520px) { .mpor { width: 84px; } }
