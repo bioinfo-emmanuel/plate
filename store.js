@@ -59,7 +59,12 @@ export function upgrade(s) {
   if (!s.examCfg) s.examCfg = { days: 3, hours: '7:00 AM to 5:00 PM', lecMin: 60, labMin: 90, period: 'Midterm', startDate: '' };
   if (s.settings && !('Maximum units for irregular students' in s.settings)) s.settings['Maximum units for irregular students'] = '24';
   if (s.settings && !('Rooms avoided by faculty with deloading' in s.settings)) s.settings['Rooms avoided by faculty with deloading'] = 'CAS-SCI LAB, CAS-CHEMLAB';
-  if (s.settings && !('Lunch period kept free by Generate' in s.settings)) s.settings['Lunch period kept free by Generate'] = '12:00 PM to 1:00 PM';
+  if (s.settings) { // lunch is now one of two hours; Saturday is by hand only; permanent faculty skip the labs from 1 to 4 PM
+    if (!('Lunch hour options' in s.settings)) s.settings['Lunch hour options'] = '12:00 PM to 1:00 PM; 1:00 PM to 2:00 PM';
+    if (!('Labs permanent faculty do not use in the afternoon' in s.settings)) s.settings['Labs permanent faculty do not use in the afternoon'] = 'CAS-SCI LAB, CAS-CHEMLAB';
+    if (!('Afternoon hours for that lab rule' in s.settings)) s.settings['Afternoon hours for that lab rule'] = '1:00 PM to 4:00 PM';
+    for (const k of ['Lunch period kept free by Generate', 'Saturday classes allowed', 'Lunch window', 'Minimum lunch break (minutes)']) delete s.settings[k];
+  }
   if (!('syncUrl' in s)) s.syncUrl = '';
   if (!Array.isArray(s.providers)) s.providers = [
     { prefixes: 'NSTP', unit: 'NSTP Office', hours: 3, days: 'Saturday', contact: '' },

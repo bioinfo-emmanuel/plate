@@ -10,7 +10,8 @@ assert.deepEqual(parseBlocks('Tue and Thu 8:00 to 11:00 AM'), [{ day: 1, start: 
 assert.deepEqual(sessionPlan({ lec: 3, lab: 6 }).map(s => s.mins), [180, 180, 180]); // lecture of a lab subject: straight
 assert.deepEqual(sessionPlan({ lec: 3, lab: 6 }, { lecSplit: true }).map(s => s.mins), [90, 90, 180, 180]);
 assert.deepEqual(sessionPlan({ lec: 3, lab: 0 }).map(s => s.mins), [90, 90]); // lecture-only (STS): two sessions
-assert.deepEqual(sessionPlan({ lec: 2, lab: 0 }).map(s => s.mins), [60, 60]); // thesis
+assert.deepEqual(sessionPlan({ lec: 2, lab: 0 }).map(s => s.mins), [120]); // 2-hour lecture runs straight
+assert.deepEqual(sessionPlan({ lec: 2, lab: 0 }, { lecSplit: true }).map(s => s.mins), [60, 60]); // split by hand
 assert.deepEqual(sessionPlan({ lec: 3, lab: 0 }, { lecSplit: false }).map(s => s.mins), [180]); // joined by hand
 assert.deepEqual(sessionPlan({ lec: 2, lab: 3 }).map(s => s.mins), [120, 180]);
 
@@ -61,7 +62,8 @@ const hi = holdIncoming(S, T);
 assert.equal(hi.failed.length, 0);
 assert.equal(nstp.meetings[0].day, 5, 'NSTP on Saturday');
 assert.equal(ins.find(o => o.code === 'PE4').meetings[0].end - ins.find(o => o.code === 'PE4').meetings[0].start, 120);
-for (const o of ins) { const m = o.meetings[0]; assert.equal(o.status, 'Offered'); assert.ok(!(m.start < 780 && m.end > 720)); for (const x of [a, b].concat(ins)) for (const y of x.meetings) if (y !== m) assert.ok(!(y.day === m.day && y.start < m.end && m.start < y.end), o.code + ' overlaps ' + x.code); }
+const lunchOk = list => [[720, 780], [780, 840]].some(([p, q]) => !list.some(x => x.start < q && p < x.end));
+for (const o of ins) { const m = o.meetings[0]; assert.equal(o.status, 'Offered'); assert.ok(lunchOk([a, b].concat(ins).flatMap(x => x.meetings).filter(x => x.day === m.day)), 'students keep a lunch hour'); for (const x of [a, b].concat(ins)) for (const y of x.meetings) if (y !== m) assert.ok(!(y.day === m.day && y.start < m.end && m.start < y.end), o.code + ' overlaps ' + x.code); }
 S.offerings = S.offerings.filter(o => o.kind !== 'in'); S.sections.pop();
 // slot map: the times a's own lecture already uses are blocked for b (same section)
 const map = slotMap(S, b, 90, 'lec');
@@ -73,7 +75,7 @@ const h0 = programHash(S, lz.id, T);
 assert.deepEqual(placeConsultation(S, T), []);
 const cs = S.consult.filter(c => c.facultyId === lz.id);
 assert.equal(cs.reduce((x, c) => x + c.end - c.start, 0), 540); // consultation, research and extension, 3 hrs each (Lozano is temporary)
-for (const c of cs) { assert.ok(!(c.start < 780 && c.end > 720), 'block in lunch'); assert.ok(c.end <= 960, 'block after 4 PM'); for (const d of cs) if (c !== d) assert.ok(!(c.day === d.day && c.start < d.end && d.start < c.end), 'blocks overlap'); }
+for (const c of cs) { assert.ok(lunchOk(cs.filter(d => d.day === c.day).concat([a, b].flatMap(o => o.meetings).filter(m => m.day === c.day))), 'lunch hour kept'); assert.ok(c.end <= 960, 'block after 4 PM'); for (const d of cs) if (c !== d) assert.ok(!(c.day === d.day && c.start < d.end && d.start < c.end), 'blocks overlap'); }
 for (const c of cs) for (const o of [a, b]) for (const m of o.meetings) assert.ok(!(m.day === c.day && m.start < c.end && c.start < m.end));
 assert.notEqual(programHash(S, lz.id, T), h0);
 // advising: GENETICS225 needs BOTANY105 and ZOOLOGY105

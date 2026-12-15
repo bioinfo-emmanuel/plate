@@ -7,7 +7,7 @@ const fresh = () => {
   const S = JSON.parse(readFileSync(new URL('./seed.json', import.meta.url)));
   const T = S.term; S.consult = []; S.printLog = {};
   const base = S.faculty[1];
-  const fac = ['Reyes', 'Santos', 'Cruz', 'Garcia', 'Mendoza'].map((n, k) => ({ ...base, id: 'f' + k, last: n, first: 'A', status: 'Permanent', unavailable: '' }));
+  const fac = ['Reyes', 'Santos', 'Cruz', 'Garcia', 'Mendoza', 'Torres'].map((n, k) => ({ ...base, id: 'f' + k, last: n, first: 'A', status: 'Permanent', unavailable: '' }));
   S.faculty.push(...fac);
   const codes = ['ECOLOGY215', 'MICROBIO215', 'STS103', 'ENVISCI3', 'ZOOLOGY105', 'THESIS2'];
   let n = 0;
@@ -24,7 +24,7 @@ const errorsIn = (S, T) => allMeetings(S, T).flatMap(m => checkMeeting(S, m.o, m
 const scores = {};
 for (const style of ['balanced', 'compact', 'mornings']) {
   const { S, T } = fresh();
-  const r = generate(S, T, style);
+  const r = generateWithMoves(S, T, style); // as a rebuild runs: new placements may shift to make room
   assert.equal(r.failed.length, 0, style + ' failed ' + r.failed.map(o => o.code).join());
   assert.deepEqual(errorsIn(S, T), [], style);
   scores[style] = termScore(S, T);
@@ -101,5 +101,19 @@ assert.ok(scores.compact.campusDays <= scores.balanced.campusDays, 'compact uses
   assert.equal(r.moved.length, 1);
   assert.equal(extra.meetings[0].day, m0.day); assert.equal(extra.meetings[0].start, st);
   assert.deepEqual(errorsIn(S, T), []);
+}
+// no Saturday from Generate, a free lunch hour (12–1 or 1–2) for every section and faculty day,
+// and permanent faculty out of the science and chemistry labs from 1 to 4 PM
+{
+  const { S, T } = fresh(); S.rooms.forEach(r => { if (/lab/i.test(r.type)) r.code === 'CAS-SCI LAB' || r.code === 'CAS-CHEMLAB'; });
+  generate(S, T, 'balanced'); placeBlocks(S, T);
+  const all = allMeetings(S, T);
+  assert.ok(!all.some(m => m.day === 5 && m.o.kind !== 'in'), 'no Saturday');
+  const free = list => [[720, 780], [780, 840]].some(([a, b]) => !list.some(x => x.start < b && a < x.end));
+  const groups = {};
+  for (const m of all) { (groups['s' + m.o.sectionId + m.day] = groups['s' + m.o.sectionId + m.day] || []).push(m); if (m.o.facultyId) (groups['f' + m.o.facultyId + m.day] = groups['f' + m.o.facultyId + m.day] || []).push(m); }
+  for (const c of S.consult) (groups['f' + c.facultyId + c.day] = groups['f' + c.facultyId + c.day] || []).push(c);
+  for (const [k, list] of Object.entries(groups)) assert.ok(free(list), 'lunch hour free ' + k);
+  for (const m of all) { const f = S.faculty.find(x => x.id === m.o.facultyId); if (f && /^permanent/i.test(f.status) && ['CAS-SCI LAB', 'CAS-CHEMLAB'].includes(m.room)) assert.ok(!(m.start < 960 && 780 < m.end), 'permanent in lab 1–4 PM: ' + m.o.code); }
 }
 console.log('Generate checks passed');

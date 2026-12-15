@@ -284,14 +284,14 @@ function viewSchedule() {
   const unplaced = offs.filter(o => o.facultyId && sessionsLeft(o).length);
   const mineUnplaced = ui.lens === 'room' ? [] : offs.filter(o => match(o) && o.facultyId && sessionsLeft(o).length);
   const noFac = ui.lens === 'section' ? offs.filter(o => match(o) && !o.facultyId) : [];
-  const days = R.saturday ? 6 : 5; const start = R.first, end = SCHED_END, px = HOUR_PX;
+  const days = 6; const start = R.first, end = SCHED_END, px = HOUR_PX; // Saturday shows so classes can be placed there by hand
   const y = t => (t - start) / 60 * px;
   const f = ui.lens === 'faculty' && facOf(ui.ent);
   const blocks = f ? L.parseBlocks(f.unavailable).concat(s.designations.filter(d => d.facultyId === f.id).flatMap(d => L.parseBlocks(d.office))) : [];
   const cons = f ? s.consult.filter(c => c.facultyId === f.id && c.term === term()) : [];
   const issues = []; const pr = L.printedSet(s, term()); const lk = o => L.isLocked(s, o, pr) ? ' locked' : '';
   const cols = Array.from({ length: days }, (_, d) => `<div class="col" data-day="${d}" style="height:${y(end)}px">
-    <div class="lunchband" style="top:${y(R.lunch.start)}px;height:${y(R.lunch.end) - y(R.lunch.start)}px" title="Lunch window"></div>
+    ${R.lunchOpts.length ? (() => { const ls = Math.min(...R.lunchOpts.map(w => w.start)), le = Math.max(...R.lunchOpts.map(w => w.end)); return `<div class="lunchband" style="top:${y(ls)}px;height:${y(le) - y(ls)}px" title="Lunch hours: one stays free each day"></div>`; })() : ''}
     ${blocks.filter(b => b.day === d).map(b => `<div class="blk off" style="top:${y(Math.max(start, b.start))}px;height:${y(Math.min(end, b.end)) - y(Math.max(start, b.start))}px">Unavailable</div>`).join('')}
     ${cons.filter(c => c.day === d).map(c => `<div class="blk off consult k-${L.blockKind(c).toLowerCase()}" style="top:${y(c.start)}px;height:${y(c.end) - y(c.start) - 2}px" title="${esc(L.blockKind(c))} ${esc(L.fmt(c.start))} to ${esc(L.fmt(c.end))}">${esc(L.blockKind(c))}</div>`).join('')}
     ${mts.filter(m => m.day === d).map(m => {
@@ -306,7 +306,7 @@ function viewSchedule() {
   const times = []; for (let t = start; t < end; t += 60) times.push(`<span style="top:${y(t)}px">${L.fmt(t).replace(':00', '')}</span>`);
   const errs = issues.filter(x => x.level === 'error'), warns = issues.filter(x => x.level === 'warn');
   return `<div class="pagehead"><div><h1>Schedule</h1><p>${esc(term())} · ${unplaced.length ? unplaced.length + ' assigned classes still need times' : 'Every assigned class has times'}</p></div>
-    <div class="row"><button class="btn main" data-act="generate">Generate schedule</button><button class="btn quiet" data-act="clearsched">Clear times</button></div></div>
+    <div class="row"><button class="btn main" data-act="generate">Generate schedule</button><button class="btn" data-act="blocks">Add research, extension and consultation</button><button class="btn quiet" data-act="clearsched">Clear times</button></div></div>
     <div class="row" style="margin-bottom:16px"><div class="seg" role="group" aria-label="Show schedule by">${[['faculty', 'Faculty'], ['section', 'Section'], ['room', 'Room']].map(([k, l]) => `<button aria-pressed="${ui.lens === k}" data-act="lens" data-v="${k}">${l}</button>`).join('')}</div>
     <select data-act="ent" aria-label="Choose which schedule to show">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === ui.ent ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
     <button class="btn sm" data-act="print">Print this schedule</button>${f ? `<a class="btn sm quiet" href="#print/${f.id}">Faculty program</a>` : ''}
@@ -318,7 +318,7 @@ function viewSchedule() {
       ${ui.lens === 'section' ? (() => { const w = termIncoming().filter(o => L.sectionKey(o) === ui.ent && !(o.meetings || []).length); return w.length ? `<p class="small muted" style="margin:0">${w.length} incoming ${w.length === 1 ? 'class' : 'classes'} from other units still waiting: ${w.map(o => esc(o.code)).join(', ')}. Generate holds slots for them, or <a href="#servicing/incoming">set their times</a>.</p>` : ''; })() : ''}
       <h3>Checks</h3>
       ${errs.length || warns.length ? `<ul class="issues">${errs.concat(warns).map(x => `<li class="${x.level === 'error' ? 'err' : 'warn'}"><b>${esc(x.o.code)} ${esc(x.o.label)}</b>, ${esc(meetText(x.m))}: ${esc(x.text)}</li>`).join('')}</ul>` : `<p class="ok" data-pop="clear" style="margin:0">No clashes or rule problems in this view.</p>`}
-      <p class="small muted" style="margin:0">Shaded band: lunch window. Red outline: a rule is broken. Drag a class to move it, or click it to edit days, times and room.</p></aside></div>
+      <p class="small muted" style="margin:0">Shaded band: lunch hours (${R.lunchOpts.map(w => L.fmt(w.start) + '–' + L.fmt(w.end)).join(' or ')}); one stays free each day. Red outline: a rule is broken. Drag a class to move it, or click it to edit days, times and room.</p></aside></div>
     ${printBox(doc(ui.lens === 'faculty' ? 'CLASS SCHEDULE' : ui.lens === 'section' ? 'SECTION SCHEDULE' : 'ROOM SCHEDULE', `<p style="text-align:center"><b>${esc((opts.find(o => o[0] === ui.ent) || [, ''])[1])}</b></p>
       ${printWeek(mts.map(m => m).concat(cons.map(c => ({ ...c, cons: true }))), ui.lens === 'faculty' ? 'room' : ui.lens === 'room' ? 'faculty' : 'both')}
       <p class="small">Printed ${new Date().toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' })}</p>`))}`;
@@ -789,59 +789,82 @@ function runGenerate(mode) {
   ov.innerHTML = `<div class="gvin"><div class="gvhead"><div><h2>Generating schedules</h2><p>${esc(term())} · ${mode === 'new' ? 'New classes only' : mode === 'moves' ? 'New classes, small moves allowed' : 'Rebuilding everything not locked'}</p></div><button class="gvbtn" data-gv="skip">Skip</button></div>
     <div class="gvgroups"></div><div class="gvbar"><i></i></div><div class="gvmsg" aria-live="polite">Starting</div><div class="gvopts"></div></div>`;
   document.body.append(ov); document.body.classList.add('noscroll');
-  const timers = []; let ready = null, finished = false;
-  const close = () => { timers.forEach(clearTimeout); ov.remove(); document.body.classList.remove('noscroll'); document.removeEventListener('keydown', onKey); };
+  const timers = []; let ready = null, finished = false, skipAsked = false, worker = null, local = false;
+  const close = () => { timers.forEach(clearTimeout); if (worker) worker.terminate(); ov.remove(); document.body.classList.remove('noscroll'); document.removeEventListener('keydown', onKey); };
   const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); finished ? close() : skip(); } };
   document.addEventListener('keydown', onKey);
-  const skip = () => { if (!ready || finished) return; timers.forEach(clearTimeout); ov.querySelectorAll('.gb').forEach(b => b.classList.add('on')); ov.querySelectorAll('.gvst').forEach(x => { x.textContent = 'Done'; x.classList.add('done'); }); finish(); };
-  const finish = () => { finished = true; ov.querySelector('[data-gv=skip]').hidden = true; showOptions(ov, ready, mode, close); };
+  const skip = () => { if (finished) return; skipAsked = true; if (!ready) { ov.querySelector('[data-gv=skip]').textContent = 'Skipping when ready…'; return; }
+    timers.forEach(clearTimeout); anim.fill(); finish(); };
+  const finish = () => { if (finished) return; finished = true; ov.querySelector('[data-gv=skip]').hidden = true; showOptions(ov, ready, mode, close); };
   ov.addEventListener('click', e => { const b = e.target.closest('[data-gv]'); if (b && b.dataset.gv === 'skip') skip(); });
-  setTimeout(() => {
-    const base = S(), T = term();
-    ready = STYLES.map(([style, name, note]) => {
-      const st = clone({ ...base, vault: null, students: [], records: [] });
-      if (mode === 'rebuild') L.clearUnlocked(st, T);
-      const r = mode === 'moves' ? L.generateWithMoves(st, T, style) : L.generate(st, T, style);
-      const missed = [...new Set(L.placeBlocks(st, T).map(x => x.f.last))]; const inc = L.holdIncoming(st, T);
-      return { style, name, note, st, r, missed, inc, score: L.termScore(st, T, base) };
-    });
-    animateGenerate(ov, ready[0].st, timers, finish);
-  }, 80);
+  const base = clone({ ...S(), vault: null, students: [], records: [] }), T = term();
+  const anim = startGenerateAnimation(ov, base, timers);
+  const results = {};
+  const got = (style, res) => { if (results[style]) return; results[style] = res; anim.progress(Object.keys(results).length / STYLES.length);
+    if (Object.keys(results).length < STYLES.length) return;
+    ready = STYLES.map(([st, name, note]) => ({ ...results[st], name, note }));
+    if (worker) { worker.terminate(); worker = null; }
+    if (skipAsked) { anim.fill(ready[0].st); finish(); } else anim.reveal(ready[0].st, finish); };
+  const runHere = () => { if (local) return; local = true; if (worker) { worker.terminate(); worker = null; }
+    let k = 0; const next = () => { if (k >= STYLES.length || finished) return; const [style] = STYLES[k++]; got(style, L.computeOption(base, T, mode, style)); timers.push(setTimeout(next, 30)); }; timers.push(setTimeout(next, 120)); };
+  try { worker = new Worker('genworker.js', { type: 'module' });
+    worker.onmessage = e => { const d = e.data; if (d.error) { console.warn(d.error); runHere(); } else got(d.style, d.res); };
+    worker.onerror = () => runHere();
+    worker.postMessage({ base, term: T, mode, styles: STYLES.map(x => x[0]) });
+  } catch { runHere(); }
 }
-// Rooms, faculty and students: one small week per room, faculty member and section, filled in as PLATE works.
-function animateGenerate(ov, st, timers, done) {
-  const T = st.term, all = L.allMeetings(st, T), cons = (st.consult || []).filter(c => c.term === T);
-  const usedFac = new Set(all.map(m => m.o.facultyId).filter(Boolean));
+// Rooms, faculty and students: one small week per room, faculty member and section. While PLATE works, each week is
+// scanned; when the options are ready, the classes drop in and each group counts its sessions.
+function startGenerateAnimation(ov, base, timers) {
+  const T = base.term; const t0 = performance.now(); const calm = !motionOn();
+  const offs = base.offerings.filter(o => o.term === T);
+  const facIds = new Set(offs.map(o => o.facultyId).filter(Boolean));
+  const secKeys = [...new Set(offs.map(o => L.sectionKey(o)))].sort();
   const groups = [
-    ['Rooms', st.rooms.map(r => [r.code, all.filter(m => m.room === r.code)])],
-    ['Faculty', st.faculty.filter(f => usedFac.has(f.id)).map(f => [f.last, all.filter(m => m.o.facultyId === f.id).concat(cons.filter(c => c.facultyId === f.id).map(c => ({ ...c, cons: true })))])],
-    ['Students', [...new Set(all.map(m => L.sectionKey(m.o)))].sort().map(k => [secName(k), all.filter(m => L.sectionKey(m.o) === k)])],
+    ['Rooms', base.rooms.map(r => [r.code, m => m.room === r.code])],
+    ['Faculty', base.faculty.filter(f => facIds.has(f.id)).map(f => [f.last, m => m.o ? m.o.facultyId === f.id : m.facultyId === f.id])],
+    ['Students', secKeys.map(k => [secName(k), m => m.o && L.sectionKey(m.o) === k])],
   ];
   const per = Math.max(4, Math.floor((Math.min(window.innerWidth, 1600) - 96) / 138));
-  const host = ov.querySelector('.gvgroups'); const blocksBy = [];
-  groups.forEach(([name, tiles], gi) => {
-    const shown = tiles.slice(0, per); const more = tiles.length - shown.length;
+  const host = ov.querySelector('.gvgroups'); const tiles = [];
+  groups.forEach(([name, list], gi) => {
+    const shown = list.slice(0, per); const more = list.length - shown.length;
     const g = document.createElement('section'); g.className = 'gvgroup';
-    g.innerHTML = `<div class="gvgh"><b>${name}</b><span class="small">${tiles.length}${more ? ` · showing ${shown.length}` : ''}</span><span class="gvst">Waiting</span></div><div class="gvtiles" style="--n:${per}"></div>`;
-    const row = g.querySelector('.gvtiles'); const mine = [];
-    shown.forEach(([label, ms]) => {
-      const t = document.createElement('div'); t.className = 'gvtile';
-      t.innerHTML = `<div class="gvweek"><span class="gvlunch"></span>${ms.map(m => `<span class="gb ${m.cons ? 'k-blk' : m.o.kind === 'in' ? 'k-in' : m.kind === 'lab' ? 'k-lab' : 'k-lec'}" style="left:calc(${m.day} * 100% / 6 + 1px);width:calc(100% / 6 - 2px);top:${(m.start - 420) / 660 * 100}%;height:${(m.end - m.start) / 660 * 100}%"></span>`).join('')}</div><div class="gvlabel">${esc(label)}</div>`;
-      row.append(t); mine.push(...t.querySelectorAll('.gb'));
-    });
-    host.append(g); blocksBy.push(mine.sort(() => Math.random() - 0.5));
+    g.innerHTML = `<div class="gvgh"><b>${name}</b><span class="small">${list.length}${more ? ` · showing ${shown.length}` : ''}</span><span class="gvst now">Creating…</span></div><div class="gvtiles" style="--n:${per}"></div>`;
+    const row = g.querySelector('.gvtiles');
+    shown.forEach(([label, test], ti) => { const t = document.createElement('div'); t.className = 'gvtile';
+      t.innerHTML = `<div class="gvweek"><span class="gvlunch"></span>${calm ? '' : `<span class="scan" style="--d:${(gi * 0.25 + ti * 0.11) % 1.4}s"></span>`}</div><div class="gvlabel">${esc(label)}</div>`;
+      row.append(t); tiles.push({ gi, t, test }); });
+    host.append(g);
   });
-  const msg = ov.querySelector('.gvmsg'), bar = ov.querySelector('.gvbar i');
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { bar.style.width = '100%'; return done(); }
-  const span = 2600, starts = [0, 250, 500];
-  blocksBy.forEach((list, gi) => {
-    const stEl = ov.querySelectorAll('.gvst')[gi];
-    timers.push(setTimeout(() => { stEl.textContent = 'Creating…'; stEl.classList.add('now'); }, starts[gi]));
-    list.forEach((b, j) => timers.push(setTimeout(() => b.classList.add('on'), starts[gi] + j * span / Math.max(1, list.length))));
-    timers.push(setTimeout(() => { stEl.textContent = 'Done'; stEl.classList.add('done'); }, starts[gi] + span + 150));
-  });
-  [[0, 'Placing classes'], [900, 'Adding research, extension and consultation time'], [1700, 'Holding slots for incoming classes'], [2400, 'Checking rooms, faculty and student conflicts'], [3200, 'Comparing three options']].forEach(([t, m], k) => timers.push(setTimeout(() => { msg.textContent = m; bar.style.width = (k + 1) * 18 + '%'; }, t)));
-  timers.push(setTimeout(done, 3900));
+  const msg = ov.querySelector('.gvmsg'), bar = ov.querySelector('.gvbar i'); let frac = 0, revealing = false;
+  const stages = ['Placing classes', 'Keeping a lunch hour free for every section and faculty member', 'Checking rooms, faculty and student conflicts', 'Holding slots for incoming classes', 'Comparing three options'];
+  let si = 0; const cycle = () => { if (revealing) return; msg.textContent = stages[Math.min(si, stages.length - 1)]; si++; bar.style.width = Math.min(70, 8 + si * 9 + frac * 20) + '%'; timers.push(setTimeout(cycle, 850)); };
+  cycle();
+  const blocksFor = (st, test) => { const all = L.allMeetings(st, T).filter(test); const cons = (st.consult || []).filter(c => c.term === T && test(c)).map(c => ({ ...c, cons: true })); return all.concat(cons); };
+  const draw = (st, tile) => { const ms = blocksFor(st, tile.test); const wk = tile.t.querySelector('.gvweek');
+    wk.insertAdjacentHTML('beforeend', ms.map(m => `<span class="gb ${m.cons ? 'k-blk' : m.o.kind === 'in' ? 'k-in' : m.kind === 'lab' ? 'k-lab' : 'k-lec'}" style="left:calc(${m.day} * 100% / 6 + 1px);width:calc(100% / 6 - 2px);top:${(m.start - 420) / 660 * 100}%;height:${(m.end - m.start) / 660 * 100}%"></span>`).join(''));
+    return [...wk.querySelectorAll('.gb')]; };
+  const status = (gi, txt, done) => { const el = ov.querySelectorAll('.gvst')[gi]; el.textContent = txt; el.classList.toggle('done', !!done); };
+  return {
+    progress(f) { frac = f; if (!revealing) bar.style.width = Math.min(80, parseFloat(bar.style.width || 0) + 6) + '%'; },
+    fill(st) { revealing = true; tiles.forEach(tile => { tile.t.querySelector('.scan')?.remove(); if (st && !tile.drawn) { draw(st, tile).forEach(b => b.classList.add('on')); tile.drawn = true; } tile.t.classList.add('filled'); }); groups.forEach((_, gi) => status(gi, 'Done', true)); bar.style.width = '100%'; },
+    reveal(st, done) {
+      const wait = calm ? 0 : Math.max(0, 1400 - (performance.now() - t0)); // let the scan run at least briefly
+      timers.push(setTimeout(() => {
+        revealing = true; if (calm) { this.fill(st); return done(); }
+        const span = 2200; const counts = [0, 0, 0], totals = [0, 0, 0];
+        const per = tiles.map(tile => { const bl = draw(st, tile); tile.drawn = true; totals[tile.gi] += bl.length; return bl; });
+        msg.textContent = 'Placing the chosen classes'; bar.style.width = '85%';
+        tiles.forEach((tile, k) => { const bl = per[k].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top));
+          const start = tile.gi * 180 + (k % 8) * 60;
+          bl.forEach((b, j) => timers.push(setTimeout(() => { b.classList.add('on'); counts[tile.gi]++; status(tile.gi, counts[tile.gi] + (counts[tile.gi] === 1 ? ' block' : ' blocks')); }, start + j * (span - start) / Math.max(1, bl.length))));
+          timers.push(setTimeout(() => { tile.t.querySelector('.scan')?.remove(); tile.t.classList.add('filled'); }, span + 60)); });
+        timers.push(setTimeout(() => { groups.forEach((_, gi) => status(gi, 'Done', true)); msg.textContent = 'Comparing three options'; bar.style.width = '100%'; }, span + 200));
+        timers.push(setTimeout(done, span + 800));
+      }, wait));
+    },
+  };
 }
 // How busy each half hour of the week is across the department, for a small picture of each option.
 function heatWeek(st) {
@@ -863,7 +886,6 @@ function showOptions(ov, vs, mode, close) {
       ${li(`Latest end ${sc.latest ? L.fmt(sc.latest) : '—'}`, sc.latest === best('latest', true))}${li(`${sc.gaps} long ${sc.gaps === 1 ? 'gap' : 'gaps'} (over 1 hour) in section days`, sc.gaps === best('gaps', true))}
       ${li(`${sc.morning}% of sessions before noon`, sc.morning === best('morning'))}${li(`${sc.campusDays} days on campus per section, on average`, sc.campusDays === best('campusDays', true))}
       ${mode !== 'rebuild' ? li(sc.moved ? `${sc.moved} timed ${sc.moved === 1 ? 'class moves' : 'classes move'}` : 'No timed class moves') : sc.moved ? li(`${sc.moved} ${sc.moved === 1 ? 'class differs' : 'classes differ'} from now`, sc.moved === best('moved', true)) : ''}
-      ${v.missed.length ? `<li class="warnline">No room for research, extension or consultation time: ${esc(v.missed.join(', '))}</li>` : ''}
       ${v.inc.failed.length ? `<li class="warnline">No slot for ${v.inc.failed.length} incoming ${v.inc.failed.length === 1 ? 'class' : 'classes'}</li>` : ''}</ul>
       ${mv.length ? `<details class="gvmoves"><summary>${mv.length} ${mv.length === 1 ? 'move' : 'moves'} to make room</summary><ul>${mv.map(u => `<li>${esc(u.o.code + ' ' + u.o.label)} (${esc(facName(u.o.facultyId))}): ${esc(meetText(u.from))} → ${esc(meetText(u.to))}${u.to.room ? ', ' + esc(u.to.room) : ''}</li>`).join('')}</ul></details>` : ''}
       <button class="gvbtn main" data-use="${i}">Use this one</button></article>`; };
@@ -887,10 +909,29 @@ function showOptions(ov, vs, mode, close) {
         st.consult = st.consult.filter(c => c.term !== T).concat(clone(v.st.consult.filter(c => c.term === T))); }, 'Generate schedule: ' + v.name);
       close();
       const r = v.r;
-      toast(`${v.name} timetable in use. Placed ${r.placed} ${r.placed === 1 ? 'class' : 'classes'}` + (r.moved && r.moved.length ? `, moved ${r.moved.length} to make room` : '') + (r.split.length ? `. Split the lecture of ${r.split.map(x => x.code + ' ' + x.label).join(', ')} so it fits` : '') + (r.failed.length ? `. ${r.failed.length} need placing by hand: ${r.failed.map(x => x.code + ' ' + x.label).join(', ')}` : '') + (v.missed.length ? `. No room for research, extension or consultation time: ${v.missed.join(', ')}` : '') + (v.inc.failed.length ? `. No slot for ${v.inc.failed.length} incoming classes` : '') + '. The previous times are saved under Scenarios.');
+      toast(`${v.name} timetable in use. Placed ${r.placed} ${r.placed === 1 ? 'class' : 'classes'}` + (r.moved && r.moved.length ? `, moved ${r.moved.length} to make room` : '') + (r.split.length ? `. Split the lecture of ${r.split.map(x => x.code + ' ' + x.label).join(', ')} so it fits` : '') + (r.failed.length ? `. ${r.failed.length} need placing by hand: ${r.failed.map(x => x.code + ' ' + x.label).join(', ')}` : '') + (S().consult.some(c => c.term === term()) || mode === 'new' ? '' : '. When the classes are final, add research, extension and consultation time from the Schedule page') + (v.inc.failed.length ? `. No slot for ${v.inc.failed.length} incoming classes` : '') + '. The previous times are saved under Scenarios.');
     }
   };
   ov.querySelector('[data-use]').focus();
+}
+
+// ---------- Research, extension and consultation time: placed on its own, after the classes ----------
+function blocksDialog() {
+  const s = S(), T = term(); const offs = termOfferings();
+  const waiting = offs.filter(o => o.kind !== 'in' && o.facultyId && !(o.meetings || []).length).length;
+  const have = (s.consult || []).filter(c => c.term === T).length;
+  const run = redo => { let missed = [];
+    update(st => { if (redo) { const pr = L.printedSet(st, st.term); st.consult = st.consult.filter(c => c.term !== st.term || pr.has(c.facultyId)); /* printed programs keep theirs */ } missed = L.placeBlocks(st, st.term); }, redo ? 'Redo research, extension and consultation time' : 'Add research, extension and consultation time');
+    const names = [...new Set(missed.map(x => x.f.last))];
+    toast(names.length ? `Added where they fit. No room for some research, extension or consultation time: ${names.join(', ')}. Free up time on their programs, then press the button again.` : 'Research, extension and consultation time added to every faculty program.'); };
+  if (!waiting && !have) return run(false);
+  dlg.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:14px;max-width:560px"><div><h2>Research, extension and consultation</h2>
+    <p class="sub small" style="margin:4px 0 0">Permanent and temporary faculty get 3 hours each of research and extension and their consultation hours; COS faculty get consultation hours. They go around the classes, keep a lunch hour free and end by each person's end of day.</p></div>
+    ${waiting ? `<p class="warn small" style="margin:0">${waiting} assigned ${waiting === 1 ? 'class still needs' : 'classes still need'} times. Blocks added now may take times those classes need.</p>` : ''}
+    ${have ? `<p class="small" style="margin:0">${have} ${have === 1 ? 'block is' : 'blocks are'} already on faculty programs.</p>` : ''}
+    <div class="row" style="justify-content:flex-end"><button class="btn quiet" value="cancel">Cancel</button>${have ? '<button class="btn" value="redo">Redo all</button>' : ''}<button class="btn main" value="add">${have ? 'Add missing only' : 'Add anyway'}</button></div></form>`;
+  dlg.onclose = () => { if (dlg.open) return; dlg.onclose = null; if (dlg.returnValue === 'add') run(false); if (dlg.returnValue === 'redo') run(true); };
+  dlg.returnValue = ''; dlg.showModal();
 }
 
 // ---------- Conflict on a manual move: what clashes, and fixes ----------
@@ -1175,7 +1216,7 @@ function distributeDialog(code) {
 // Lectures used to be split into 1.5-hour halves by default. Join those into one straight session once:
 // in place when the joined time breaks no rule, otherwise the lecture goes back to Needs times for Generate.
 function joinOldSplits(s) {
-  splitPureLectures(s);
+  splitPureLectures(s); joinTwoHourLectures(s);
   if (s.joinedLectures) return; let changed = 0;
   for (const o of s.offerings) {
     if (o.lecSplit || !((+(L.bySubject(s)[o.code] || {}).lab || 0) > 0)) continue; const lecs = (o.meetings || []).filter(m => m.kind === 'lec'); if (lecs.length < 2) continue;
@@ -1189,12 +1230,26 @@ function joinOldSplits(s) {
   }
   s.joinedLectures = true; if (changed) persist();
 }
+// 2-hour lectures now run straight: join old 1-hour halves once, keeping the first half's time when the joined
+// session breaks no rule, otherwise the lecture waits under Needs times. Classes split by hand stay split.
+function joinTwoHourLectures(s) {
+  if (s.joinedTwoHour) return; let changed = 0; const sj = L.bySubject(s);
+  for (const o of s.offerings) {
+    const sub = sj[o.code]; if (!sub || o.kind === 'in' || o.lecSplit != null || (+sub.lec || 0) !== 2) continue;
+    const lecs = (o.meetings || []).filter(m => m.kind === 'lec'); if (lecs.length < 2) continue;
+    const first = lecs.slice().sort((x, y) => x.day - y.day || x.start - y.start)[0]; const rest = o.meetings.filter(m => m.kind !== 'lec');
+    const joined = { ...first, end: first.start + 120 }; o.meetings = rest;
+    if (!L.checkMeeting(s, o, joined).some(x => x.level === 'error')) o.meetings = [joined].concat(rest);
+    changed++;
+  }
+  s.joinedTwoHour = true; if (changed) persist();
+}
 // Lecture-only classes that were joined into one 3-hour session go back to two sessions once: the first half keeps
 // the time, the second goes to the same time on another day where it fits, or waits under Needs times.
 function splitPureLectures(s) {
   if (s.splitPureLec) return; let changed = 0; const sj = L.bySubject(s);
   for (const o of s.offerings) {
-    const sub = sj[o.code]; if (!sub || o.kind === 'in' || o.lecSplit != null || (+sub.lab || 0) > 0 || (+sub.lec || 0) < 2) continue;
+    const sub = sj[o.code]; if (!sub || o.kind === 'in' || o.lecSplit != null || (+sub.lab || 0) > 0 || (+sub.lec || 0) <= 2) continue;
     const lecs = (o.meetings || []).filter(m => m.kind === 'lec'); if (lecs.length !== 1 || lecs[0].end - lecs[0].start < (+sub.lec) * 60) continue;
     const half = (+sub.lec) * 30, first = { ...lecs[0], end: lecs[0].start + half };
     o.meetings = [first].concat((o.meetings || []).filter(m => m.kind !== 'lec'));
@@ -1625,6 +1680,7 @@ document.addEventListener('click', async e => {
   if (a === 'unassign') update(s => { const o = s.offerings.find(x => x.id === id); o.facultyId = null; if (o.setting !== 'Fixed') o.meetings = []; }, 'Remove class');
   if (a === 'lens') { ui.lens = b.dataset.v; ui.ent = null; render(); }
   if (a === 'generate') startGenerate();
+  if (a === 'blocks') blocksDialog();
   if (a === 'facform') facultyFormDialog();
   if (a === 'stuform') studentFormDialog();
   if (a === 'clearsched' && confirm('Clear the days and times of every class, the consultation, research and extension blocks, and offered slots for incoming classes this term? Fixed servicing times and confirmed incoming times are kept. You can undo this.')) update(s => { s.offerings.forEach(o => { if (o.term !== s.term) return; if (o.kind === 'in') { if (o.status !== 'Confirmed') { o.meetings = []; o.status = 'Waiting'; } return; } if (o.setting !== 'Fixed') { o.meetings = []; delete o.lecSplit; } }); s.consult = s.consult.filter(c => c.term !== s.term); }, 'Clear times');
@@ -1756,14 +1812,6 @@ function doUndo() { const l = undo(); if (l) toast('Undone: ' + l); }
 $('#undo').onclick = doUndo;
 $('#backup').onclick = downloadBackup;
 window.addEventListener('plate-save-failed', () => alert('PLATE could not save on this device (storage is full or blocked). Download a backup now.'));
-// Opening a faculty program adds any missing consultation, research and extension blocks, so they print.
-function ensureBlocks() {
-  const m = location.hash.match(/^#print\/(.+)$/); if (!m) return;
-  const fid = m[1] === 'all' ? null : decodeURIComponent(m[1]);
-  const probe = JSON.parse(JSON.stringify({ ...S(), vault: null })); const before = probe.consult.length; L.placeBlocks(probe, probe.term, fid);
-  if (probe.consult.length > before) update(s => { L.placeBlocks(s, s.term, fid); }, 'Add consultation, research and extension time');
-}
-window.addEventListener('hashchange', ensureBlocks);
 window.addEventListener('hashchange', () => { render(); app.focus({ preventScroll: true }); window.scrollTo(0, 0); });
 
 await load();
@@ -1771,7 +1819,6 @@ Store.upgrade(Store.state);
 joinOldSplits(Store.state);
 Promise.all(Object.keys(Store.state.logos).filter(k => !k.startsWith('__') && !Store.state.logoMeta[k]).map(async k => { Store.state.logoMeta[k] = { dark: await isDarkLogo(Store.state.logos[k]) }; })).then(n => { if (n.length) persist(); }); // also fills in fields a backup from an older version lacks
 syncOfferings(Store.state); persist(); // first sync is not an undoable step
-ensureBlocks();
 let redraw = null; onChange(() => { clearTimeout(redraw); redraw = setTimeout(render, 0); if (motionOn()) { const el = $('#savestate'); if (el) el.animate([{ color: 'var(--ok)' }, { color: 'var(--ok)', offset: 0.3 }, { color: '' }], { duration: 1200 }); } }); // after focus has moved, so Tab lands where expected
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
