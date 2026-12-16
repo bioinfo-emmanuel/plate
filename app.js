@@ -991,9 +991,21 @@ function viewServicing(sub) {
   if (view === 'incoming') return `<div class="pagehead"><div><h1>Servicing</h1><p>${esc(term())} · ${inc.filter(o => o.status === 'Confirmed').length} of ${inc.length} incoming classes confirmed</p></div><div class="row"><a class="btn quiet" href="#term/providers">Providers</a></div></div>${seg}${incomingPanel(inc)}`;
   const byCol = {}; offs.forEach(o => { const c = byCol[o.college] = byCol[o.college] || { n: 0, staffed: 0, hrs: 0 }; c.n++; c.hrs += hrs(o); if (o.facultyId) c.staffed++; });
   return `<div class="pagehead"><div><h1>Servicing</h1><p>${esc(term())} · ${reqs.length} requests, ${offs.length} sections</p></div></div>${seg}
-    ${Object.keys(byCol).length ? `<div class="grid svcgrid" style="margin-bottom:16px">${Object.entries(byCol).map(([c, v]) => `<div class="card ccard" style="--cc:${esc(college(c).hex)}"><div class="row" style="flex-wrap:nowrap">${unitLogo('college:' + c, c)}<div style="min-width:0"><b>${esc(c)}</b><div class="small muted ccname">${esc(college(c).name)}</div></div></div>
-      <div class="row" style="margin-top:14px;flex-wrap:nowrap;gap:14px">${ring(v.staffed, v.n, 'svc-' + c)}<div><div><span class="num" style="font-size:28px" data-cnt="svc-${esc(c)}">${v.staffed}</span><span class="sub"> of ${v.n}</span></div><span class="sub small">sections staffed · ${v.hrs} hrs</span></div></div></div>`).join('')}</div>` : ''}
+    ${Object.keys(byCol).length ? `<div class="grid svcgrid" style="margin-bottom:16px">${Object.entries(byCol).map(([c, v]) => { const open = ui.svcOpen === c;
+      return `<div class="card ccard${open ? ' open' : ''}" style="--cc:${esc(college(c).hex)}"><div class="row" style="flex-wrap:nowrap">${unitLogo('college:' + c, c)}<div style="min-width:0"><b>${esc(c)}</b><div class="small muted ccname">${esc(college(c).name)}</div></div></div>
+      <div class="row" style="margin-top:14px;flex-wrap:nowrap;gap:14px">${ring(v.staffed, v.n, 'svc-' + c)}<div><div><span class="num" style="font-size:28px" data-cnt="svc-${esc(c)}">${v.staffed}</span><span class="sub"> of ${v.n}</span></div><span class="sub small">sections staffed · ${v.hrs} hrs</span></div></div>
+      <button class="cctoggle" data-act="svcopen" data-code="${esc(c)}" aria-expanded="${open}">${open ? 'Hide faculty and sections' : 'Show faculty and sections'}<span aria-hidden="true">${open ? '−' : '+'}</span></button>${open ? svcDetail(c, offs.filter(o => o.college === c)) : ''}</div>`; }).join('')}</div>` : ''}
     ${editTable('servicing')}`;
+}
+// Expanded college card: who teaches its sections, and what is still to staff.
+function svcDetail(c, list) {
+  const byFac = {}; list.filter(o => o.facultyId).forEach(o => (byFac[o.facultyId] = byFac[o.facultyId] || []).push(o));
+  const codesOf = os => { const m = {}; os.forEach(o => (m[o.code] = m[o.code] || []).push(o.label)); return Object.entries(m); };
+  const por = f => `<a class="svpor" href="#faculty/${f.id}" title="${esc(fullName(f))}">${f.photo ? `<img src="${f.photo}" alt="">` : `<span>${esc(initials(f))}</span>`}</a>`;
+  const fac = Object.entries(byFac).map(([id, os]) => [facOf(id), os]).filter(([f]) => f).sort((a, b) => a[0].last.localeCompare(b[0].last));
+  const open = codesOf(list.filter(o => !o.facultyId));
+  return `<div class="svdetail"><div class="svcol"><h3>Assigned</h3>${fac.length ? fac.map(([f, os]) => `<div class="svfac">${por(f)}<div style="min-width:0"><a class="svname" href="#faculty/${f.id}">${esc(fullName(f))}</a><div class="svcodes">${codesOf(os).map(([code, ls]) => `<span class="chip" title="${esc(ls.join(', '))}">${esc(code)}${ls.length > 1 ? ` ×${ls.length}` : ''}</span>`).join('')}</div></div></div>`).join('') : '<p class="small muted">No faculty assigned yet.</p>'}</div>
+    <div class="svcol"><h3>To staff${open.length ? ` · ${open.reduce((a, [, ls]) => a + ls.length, 0)}` : ''}</h3>${open.length ? open.map(([code, ls]) => `<div class="svopen"><div>${pill(code)} <span class="sub">${esc((subj(code) || {}).title || '')}</span></div><div class="small muted">${esc(ls.join(', '))}</div></div>`).join('') + `<button class="btn sm" data-act="svcleft" data-code="${esc(c)}" style="margin-top:6px">Load these</button>` : '<p class="small ok">Every section has a faculty member.</p>'}</div></div>`;
 }
 // A college or unit logo, uploaded once and kept with the data; until then, its initials in the college color.
 function unitLogo(key, label) {
@@ -1809,6 +1821,8 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
   if (b.getAttribute('aria-disabled') === 'true' && b.dataset.act !== 'tick') return;
   const a = b.dataset.act, id = b.dataset.id;
+  if (a === 'svcopen') { ui.svcOpen = ui.svcOpen === b.dataset.code ? null : b.dataset.code; render(); }
+  if (a === 'svcleft') { ui.view = 'faculty'; ui.lq = b.dataset.code; ui.disc = []; location.hash = '#loading'; render(); }
   if (a === 'pick') { ui.picked = true; ui.sel = id; ui.ticked = []; ui.open = null; ui.next = null; ui.view = 'faculty'; render(); }
   if (a === 'pickfor') { ui.picked = true; ui.sel = id; ui.ticked = []; ui.open = b.dataset.code; ui.next = null; ui.view = 'faculty'; render(); }
   if (a === 'lview') { ui.view = b.dataset.v; render(); }

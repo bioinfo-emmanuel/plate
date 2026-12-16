@@ -501,3 +501,23 @@ div.f { display: flex; flex-direction: column; gap: 0; font-size: 12px; color: v
 
 /* Load column: subject title above the section */
 .ltitle { font-weight: 500; line-height: 1.3; }
+
+/* Servicing: expandable college cards */
+.cctoggle { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 16px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--tx2); font: 500 13px Inter, system-ui, sans-serif; cursor: pointer; transition: border-color .15s, color .15s; }
+.cctoggle span { font-size: 16px; }
+.cctoggle:hover { border-color: var(--line2); color: var(--tx); }
+.svcgrid .ccard.open { grid-column: 1 / -1; transform: none; }
+.svdetail { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 28px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); animation: svrise .3s cubic-bezier(.2,.7,.2,1); }
+@media (max-width: 800px) { .svdetail { grid-template-columns: 1fr; } }
+.svcol h3 { margin: 0 0 12px; font-size: 15px; }
+.svfac { display: flex; gap: 12px; align-items: center; padding: 8px 0; }
+.svfac + .svfac { border-top: 1px solid var(--line); }
+.svpor { flex: none; width: 52px; aspect-ratio: 4 / 5; border-radius: 10px; overflow: hidden; position: relative; display: flex; align-items: center; justify-content: center; background: var(--s3); color: var(--tx2); font-weight: 700; text-decoration: none; }
+.svpor img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; }
+.svname { color: var(--tx); text-decoration: none; font-weight: 600; }
+.svname:hover { text-decoration: underline; }
+.svcodes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.svopen { padding: 8px 0; }
+.svopen + .svopen { border-top: 1px solid var(--line); }
+@keyframes svrise { from { opacity: 0; transform: translateY(6px); } }
+.svopen > div:first-child .sub { margin-left: 6px; }
