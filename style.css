@@ -530,3 +530,63 @@ div.f { display: flex; flex-direction: column; gap: 0; font-size: 12px; color: v
 .fac.locked .meter, .fac.locked b { opacity: .6; }
 .lockbar { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(166,232,198,0.08); color: var(--ok); font-size: 13px; }
 .lockbar .btn { color: var(--tx); }
+
+/* ---------- Phone layout (up to 720 px wide) ---------- */
+@media (max-width: 720px) {
+  header.top { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; padding: 10px 14px 0; }
+  .brand img { width: 28px; height: 28px; }
+  .tools { grid-column: 2; justify-self: end; gap: 4px; }
+  .tools .savestate { display: none; }
+  .tools .btn { min-height: 40px; }
+  nav.main { grid-column: 1 / -1; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 4px 14px; border: 0; border-radius: 0; background: none; }
+  nav.main::-webkit-scrollbar { display: none; }
+  nav.main a { flex: none; white-space: nowrap; padding: 9px 12px; }
+  nav.main .tabthumb { top: 4px; bottom: 4px; }
+  .readywrap { grid-column: 1 / -1; margin: 0 -14px; }
+  nav.ready { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px 14px 8px; }
+  nav.ready::-webkit-scrollbar { display: none; }
+  .rstep { flex: none; white-space: nowrap; }
+  nav.ready > .small { flex: none; white-space: nowrap; }
+  main { padding: 16px 14px 64px; }
+  .pagehead { margin-bottom: 14px; }
+  .pagehead h1, h1 { font-size: 32px; }
+  .pagehead > .row, .pagehead > div:last-child { max-width: 100%; }
+  .seg { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .seg::-webkit-scrollbar { display: none; }
+  .seg button { flex: none; white-space: nowrap; }
+  .card, .panel { min-width: 0; }
+  .panel { padding: 16px; }
+  .t td.n { white-space: nowrap; }
+  /* Loading: smaller portrait and name */
+  .mpor { width: 72px; border-radius: 12px; }
+  .mpor > span { font-size: 24px; }
+  .mbody { padding: 12px 14px; }
+  .mbody h2 { font-size: 19px; }
+  /* header: brand and tools on the first row, then the tabs, then term readiness */
+  .brand { order: 1; } .tools { order: 2; } nav.main { order: 3; } .readywrap { order: 4; }
+  .tools .search kbd, .tools .search .kbd { display: none; }
+  /* Faculty gallery: two portraits per row */
+  .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .gpor { height: auto; aspect-ratio: 4 / 5; }
+  .gpor > span { font-size: 36px; }
+  .gbody { padding: 10px 12px 12px; gap: 4px; font-size: 13px; }
+  .gbody b, .gbody h3 { font-size: 14px; }
+  .gbody .chipd { font-size: 11px; }
+  /* Faculty profile: portrait first, at a phone size */
+  .hero { display: flex; flex-direction: column; gap: 18px; padding: 18px; }
+  .hero .por { order: -1; min-height: 0; width: 132px; aspect-ratio: 4 / 5; border-radius: 14px; }
+  .hero .por > span { font-size: 40px; }
+  .hero .porbtns { transform: scale(.85); transform-origin: bottom center; }
+  .pname { font-size: 34px; }
+  .kpis { grid-template-columns: 1fr; gap: 18px; }
+  /* Servicing: shorter college cards */
+  .ccard .ring { width: 44px; height: 44px; }
+  .ccard .num[data-cnt] { font-size: 22px !important; }
+  .ochead { flex-wrap: wrap !important; }
+  .ochead > div { flex: 1 1 0 !important; }
+  .ochead .ocount { order: 3; flex-basis: 100%; }
+  .ph { flex-wrap: wrap; }
+  .ph > div:first-child { flex: 1 1 100%; }
+  /* Term progress: only the current step keeps its label */
+  .tnode:not(.now) b { display: none; }
+}

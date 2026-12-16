@@ -996,7 +996,7 @@ function viewServicing(sub) {
   const byCol = {}; offs.forEach(o => { const c = byCol[o.college] = byCol[o.college] || { n: 0, staffed: 0, hrs: 0 }; c.n++; c.hrs += hrs(o); if (o.facultyId) c.staffed++; });
   return `<div class="pagehead"><div><h1>Servicing</h1><p>${esc(term())} · ${reqs.length} requests, ${offs.length} sections</p></div></div>${seg}
     ${Object.keys(byCol).length ? `<div class="grid svcgrid" style="margin-bottom:16px">${Object.entries(byCol).map(([c, v]) => { const open = ui.svcOpen === c;
-      return (open ? `<div class="card ccard open" style="--cc:${esc(college(c).hex)}"><div class="row" style="flex-wrap:nowrap">${unitLogo('college:' + c, c)}<div style="min-width:0;flex:1"><b>${esc(c)}</b><div class="small muted ccname">${esc(college(c).name)}</div></div><span class="sub small" style="white-space:nowrap"><b class="num" style="color:var(--tx)">${v.staffed}</b> of ${v.n} staffed · ${v.hrs} hrs</span><button class="btn quiet sm" data-act="svcopen" data-code="${esc(c)}" aria-expanded="true">Close</button></div>`
+      return (open ? `<div class="card ccard open" style="--cc:${esc(college(c).hex)}"><div class="row ochead" style="flex-wrap:nowrap">${unitLogo('college:' + c, c)}<div style="min-width:0;flex:1"><b>${esc(c)}</b><div class="small muted ccname">${esc(college(c).name)}</div></div><span class="sub small ocount" style="white-space:nowrap"><b class="num" style="color:var(--tx)">${v.staffed}</b> of ${v.n} staffed · ${v.hrs} hrs</span><button class="btn quiet sm" data-act="svcopen" data-code="${esc(c)}" aria-expanded="true">Close</button></div>`
         : `<div class="card ccard" style="--cc:${esc(college(c).hex)}"><div class="row" style="flex-wrap:nowrap">${unitLogo('college:' + c, c)}<div style="min-width:0"><b>${esc(c)}</b><div class="small muted ccname">${esc(college(c).name)}</div></div></div>
       <div class="row" style="margin-top:14px;flex-wrap:nowrap;gap:14px">${ring(v.staffed, v.n, 'svc-' + c)}<div><div><span class="num" style="font-size:28px" data-cnt="svc-${esc(c)}">${v.staffed}</span><span class="sub"> of ${v.n}</span></div><span class="sub small">sections staffed · ${v.hrs} hrs</span></div></div>
       <button class="cctoggle" data-act="svcopen" data-code="${esc(c)}" aria-expanded="false">Faculty and sections<span aria-hidden="true">+</span></button>`)
@@ -2020,6 +2020,7 @@ function slideNav() {
   if (!cur) { th.style.opacity = '0'; return; }
   const first = !th.style.width; th.style.transition = first || !motionOn() ? 'none' : '';
   th.style.opacity = '1'; th.style.width = cur.offsetWidth + 'px'; th.style.transform = `translateX(${cur.offsetLeft - 4}px)`;
+  if (nav.scrollWidth > nav.clientWidth + 2) { const want = cur.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2; nav.scrollTo({ left: Math.max(0, want), behavior: first || !motionOn() ? 'auto' : 'smooth' }); }
 }
 window.addEventListener('resize', () => { const th = $('nav.main .tabthumb'); if (th) { th.style.transition = 'none'; slideNav(); } });
 
