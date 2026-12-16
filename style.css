@@ -502,22 +502,31 @@ div.f { display: flex; flex-direction: column; gap: 0; font-size: 12px; color: v
 /* Load column: subject title above the section */
 .ltitle { font-weight: 500; line-height: 1.3; }
 
-/* Servicing: expandable college cards */
-.cctoggle { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 16px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--tx2); font: 500 13px Inter, system-ui, sans-serif; cursor: pointer; transition: border-color .15s, color .15s; }
+/* Servicing: expandable college cards (open card takes two columns, the rest stack beside it) */
+.svcgrid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); grid-auto-flow: row dense; }
+.cctoggle { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 14px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--tx2); font: 500 13px Inter, system-ui, sans-serif; cursor: pointer; transition: border-color .15s, color .15s; }
 .cctoggle span { font-size: 16px; }
 .cctoggle:hover { border-color: var(--line2); color: var(--tx); }
-.svcgrid .ccard.open { grid-column: 1 / -1; transform: none; }
-.svdetail { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 28px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); animation: svrise .3s cubic-bezier(.2,.7,.2,1); }
-@media (max-width: 800px) { .svdetail { grid-template-columns: 1fr; } }
-.svcol h3 { margin: 0 0 12px; font-size: 15px; }
-.svfac { display: flex; gap: 12px; align-items: center; padding: 8px 0; }
-.svfac + .svfac { border-top: 1px solid var(--line); }
-.svpor { flex: none; width: 52px; aspect-ratio: 4 / 5; border-radius: 10px; overflow: hidden; position: relative; display: flex; align-items: center; justify-content: center; background: var(--s3); color: var(--tx2); font-weight: 700; text-decoration: none; }
+.svcgrid .ccard.open { grid-column: span 2; grid-row: span 2; order: -1; transform: none; display: flex; flex-direction: column; }
+@media (max-width: 640px) { .svcgrid .ccard.open { grid-column: auto; grid-row: auto; } }
+.svdetail { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); animation: svrise .3s cubic-bezier(.2,.7,.2,1); }
+.svfaces { display: flex; flex-wrap: wrap; gap: 14px 16px; }
+.svface { width: 92px; display: flex; flex-direction: column; gap: 4px; }
+.svpor { width: 64px; aspect-ratio: 4 / 5; border-radius: 10px; overflow: hidden; position: relative; display: flex; align-items: center; justify-content: center; background: var(--s3); color: var(--tx2); font-weight: 700; font-size: 18px; text-decoration: none; transition: transform .15s; }
+.svpor:hover { transform: translateY(-2px); }
 .svpor img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; }
-.svname { color: var(--tx); text-decoration: none; font-weight: 600; }
+.svname { color: var(--tx); text-decoration: none; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .svname:hover { text-decoration: underline; }
-.svcodes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.svopen { padding: 8px 0; }
-.svopen + .svopen { border-top: 1px solid var(--line); }
+.svcodes { display: flex; flex-wrap: wrap; gap: 4px; }
+.svcodes .pill { font-size: 11px; }
+.pill .pn { margin-left: 4px; opacity: .75; }
+.svopenl { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.svline { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 13px; }
+.svt { color: var(--tx2); }
 @keyframes svrise { from { opacity: 0; transform: translateY(6px); } }
-.svopen > div:first-child .sub { margin-left: 6px; }
+
+/* Accepted (locked) loads */
+.lockd { display: inline-flex; align-items: center; gap: 5px; color: var(--ok); font-weight: 500; }
+.fac.locked .meter, .fac.locked b { opacity: .6; }
+.lockbar { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(166,232,198,0.08); color: var(--ok); font-size: 13px; }
+.lockbar .btn { color: var(--tx); }

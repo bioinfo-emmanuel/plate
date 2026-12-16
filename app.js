@@ -189,8 +189,11 @@ function viewTerm(sub) {
 }
 
 // ---------- Loading ----------
+// A load the faculty member has accepted is locked for the term: no classes can be added or taken off until it is unlocked.
+const isLocked = fid => (S().loadLocks || []).some(x => x.term === term() && x.facultyId === fid);
+const LOCK_ICON = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 function facRows() {
-  return active().map(f => { const h = L.loadOf(S(), f.id, term()), lim = L.limits(S(), f); return { f, h, lim, need: lim.std - h }; }).sort((a, b) => b.need - a.need || a.f.last.localeCompare(b.f.last));
+  return active().map(f => { const h = L.loadOf(S(), f.id, term()), lim = L.limits(S(), f); return { f, h, lim, need: lim.std - h, locked: isLocked(f.id) }; }).sort((a, b) => a.locked - b.locked || b.need - a.need || a.f.last.localeCompare(b.f.last));
 }
 function fixedClash(o, f) {
   if (!(o.kind === 'svc' && o.setting === 'Fixed')) return '';
@@ -235,7 +238,7 @@ function viewLoading() {
     .sort((x, y) => tier(x) - tier(y) || (prefRank(f.id, x) ? 0 : 1) - (prefRank(f.id, y) ? 0 : 1) || x.localeCompare(y));
   const TIERS = ['Taught before', 'Qualified', 'Same field', 'Other subjects'];
   const discs = [...new Set(open.map(o => (subj(o.code) || {}).discipline || 'Other'))].sort();
-  const facList = rows.map(r => `<button class="fac" data-act="pick" data-drop="fac" data-id="${r.f.id}" aria-current="${r.f.id === f.id}">${avatar(r.f)}<span style="flex:1;min-width:0"><span class="row" style="justify-content:space-between;gap:8px;flex-wrap:nowrap"><b style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fullName(r.f))}</b><span class="tab small sub" style="white-space:nowrap"><span data-cnt="fh-${r.f.id}">${r.h}</span> of ${r.lim.std}</span></span>${meter(r.h, r.lim, r.f)}<span class="small muted">${esc(r.f.status || 'Status not set')} · ${L.status(r.h, r.lim)}</span><span class="pv small"></span></span></button>`).join('');
+  const facList = rows.map(r => `<button class="fac${r.locked ? ' locked' : ''}" data-act="pick" data-drop="fac" data-id="${r.f.id}" aria-current="${r.f.id === f.id}">${avatar(r.f)}<span style="flex:1;min-width:0"><span class="row" style="justify-content:space-between;gap:8px;flex-wrap:nowrap"><b style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fullName(r.f))}</b><span class="tab small sub" style="white-space:nowrap"><span data-cnt="fh-${r.f.id}">${r.h}</span> of ${r.lim.std}</span></span>${meter(r.h, r.lim, r.f)}<span class="small muted">${r.locked ? `<span class="lockd">${LOCK_ICON} Accepted</span>` : `${esc(r.f.status || 'Status not set')} · ${L.status(r.h, r.lim)}`}</span><span class="pv small"></span></span></button>`).join('');
   const mini = (() => { const field = [...fieldsOf(f)][0]; const [fg, bg] = PILL[field] || ['#d9cbb4', '#26221f']; const yrs = serviceYears(f); const des = S().designations.filter(d => d.facultyId === f.id && d.title);
     return `<div class="mprof"><a class="mpor" href="#faculty/${f.id}" style="background:${bg || '#26221f'};color:${fg}" aria-label="Open profile of ${esc(fullName(f))}">${f.photo ? `<img src="${f.photo}" alt="">` : `<span>${esc(initials(f))}</span>`}</a>
     <div class="mbody"><h2>${esc(fullName(f))}</h2><span class="sub">${esc([f.rank, f.status || 'Status not set'].filter(Boolean).join(' · '))}</span>${f.spec ? `<span class="small muted">${esc(f.spec)}</span>` : ''}
@@ -243,8 +246,9 @@ function viewLoading() {
   const load = `${mini}
     <div class="row" style="justify-content:space-between;align-items:baseline"><span><span class="num heronum" data-cnt="load-${f.id}">${cur.h}</span> <span class="sub">of ${cur.lim.std} hrs</span></span><span>${L.status(cur.h, cur.lim)}</span></div>
     ${meter(cur.h, cur.lim, f)}<div class="small muted meterkey"><span><b class="k-std"></b>Standard load, ${cur.lim.std} hrs</span>${cur.lim.deload ? `<span><b class="k-dl"></b>Deloading, ${cur.lim.deload} hrs</span>` : ''}<span>Cap ${cur.lim.cap} hrs · bar runs to ${barScale(f, cur.lim)} hrs</span></div>
-    ${mine.length ? `<table class="t"><tbody>${mine.map(o => `<tr data-flyto="${o.id}"><td style="width:1%">${pill(o.code)}</td><td>${(subj(o.code) || {}).title ? `<div class="ltitle">${esc(subj(o.code).title)}</div>` : ''}<div class="small sub">${dot(o.college)} ${esc(o.label)}</div></td><td class="n">${hrs(o)} hrs</td><td style="width:1%"><button class="btn quiet sm" data-act="unassign" data-id="${o.id}">Remove</button></td></tr>`).join('')}</tbody></table>` : `<div class="empty">No classes yet this term.</div>`}
-    <a class="btn sm" href="#faculty/${f.id}" style="align-self:flex-start">Open profile</a>`;
+    ${mine.length ? `<table class="t"><tbody>${mine.map(o => `<tr data-flyto="${o.id}"><td style="width:1%">${pill(o.code)}</td><td>${(subj(o.code) || {}).title ? `<div class="ltitle">${esc(subj(o.code).title)}</div>` : ''}<div class="small sub">${dot(o.college)} ${esc(o.label)}</div></td><td class="n">${hrs(o)} hrs</td><td style="width:1%">${cur.locked ? '' : `<button class="btn quiet sm" data-act="unassign" data-id="${o.id}">Remove</button>`}</td></tr>`).join('')}</tbody></table>` : `<div class="empty">No classes yet this term.</div>`}
+    ${cur.locked ? `<div class="lockbar">${LOCK_ICON}<span style="flex:1">Accepted by ${esc(f.first.split(' ')[0])}. Locked for ${esc(term())}.</span><button class="btn quiet sm" data-act="lockload" data-id="${f.id}">Unlock</button></div>` : ''}
+    <div class="row"><a class="btn sm" href="#faculty/${f.id}">Open profile</a>${cur.locked ? '' : `<button class="btn sm" data-act="lockload" data-id="${f.id}" ${mine.length ? '' : 'disabled title="Assign classes first"'}>${LOCK_ICON} Lock as accepted</button>`}</div>`;
   const subjList = codes.length ? codes.map((code, i) => {
     const s = subj(code) || {}; const isOpen = ui.open === code; const list = groups[code];
     const head = i === 0 || tier(codes[i - 1]) !== tier(code) ? `<div class="tierh">${TIERS[tier(code)]}</div>` : '';
@@ -260,13 +264,13 @@ function viewLoading() {
   const st1 = ui.picked ? 'done' : 'now', st2 = ui.picked ? 'done' : '', st3 = ui.picked ? 'now' : '';
   const arrow = STEP_ARROW;
   return head + `<div class="cols stepcols">
-    <section class="panel ${st1}" style="width:320px;flex:none"><div class="ph"><h3 class="steph">${stepN(1, st1)}Faculty</h3><span class="small muted">Needs hours first</span></div><div style="display:flex;flex-direction:column;gap:2px;max-height:72vh;overflow:auto">${facList}</div></section>${arrow}
+    <section class="panel ${st1}" style="width:320px;flex:none"><div class="ph"><h3 class="steph">${stepN(1, st1)}Faculty</h3><span class="small muted">${rows.filter(r => r.locked).length} of ${rows.length} accepted</span></div><div style="display:flex;flex-direction:column;gap:2px;max-height:72vh;overflow:auto">${facList}</div></section>${arrow}
     <section class="panel lead ${st2}" style="flex:1"><div class="ph"><h3 class="steph">${stepN(2, st2)}Load</h3></div>${load}</section>${arrow}
     <section class="panel ${st3}" style="flex:1.3"><div class="ph"><h3 class="steph">${stepN(3, st3)}Subjects and sections</h3><span class="small muted">${open.length} open sections</span></div>
       <input type="search" class="lsearch" data-lsearch placeholder="Search code, title, section or college" value="${esc(ui.lq || '')}" aria-label="Search open subjects">
       <div class="row" style="gap:6px" role="group" aria-label="Filter by field"><button class="fchip" data-act="disc" data-v="" aria-pressed="${!ui.disc.length}">All</button>${discs.map(d => { const [fg] = PILL[d] || ['#d9cbb4']; return `<button class="fchip" data-act="disc" data-v="${esc(d)}" aria-pressed="${ui.disc.includes(d)}"><span class="dot" style="background:${fg}"></span>${esc(d)}</button>`; }).join('')}</div>
       <div class="subjscroll">${subjList}</div>
-      <div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:12px"><span class="small ${ui.ticked.length ? 'sub' : 'muted'}">${ui.ticked.length ? `${ui.ticked.length} ${ui.ticked.length === 1 ? 'section' : 'sections'}, ${tickedHrs} hrs · load becomes ${cur.h + tickedHrs} hrs` : 'Tick one or more sections above, then assign them'}</span><button class="btn ${ui.ticked.length ? 'main' : ''}" data-act="assign" aria-disabled="${!ui.ticked.length}">Assign to ${esc(f.first.split(' ')[0])}</button></div>
+      <div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:12px"><span class="small ${ui.ticked.length ? 'sub' : 'muted'}">${ui.ticked.length ? `${ui.ticked.length} ${ui.ticked.length === 1 ? 'section' : 'sections'}, ${tickedHrs} hrs · load becomes ${cur.h + tickedHrs} hrs` : 'Tick one or more sections above, then assign them'}</span>${cur.locked ? `<span class="small lockd">${LOCK_ICON} Load locked. Unlock it to add classes.</span>` : `<button class="btn ${ui.ticked.length ? 'main' : ''}" data-act="assign" aria-disabled="${!ui.ticked.length}">Assign to ${esc(f.first.split(' ')[0])}</button>`}</div>
     </section></div>`;
 }
 function leftovers(open, rows) {
@@ -992,20 +996,22 @@ function viewServicing(sub) {
   const byCol = {}; offs.forEach(o => { const c = byCol[o.college] = byCol[o.college] || { n: 0, staffed: 0, hrs: 0 }; c.n++; c.hrs += hrs(o); if (o.facultyId) c.staffed++; });
   return `<div class="pagehead"><div><h1>Servicing</h1><p>${esc(term())} · ${reqs.length} requests, ${offs.length} sections</p></div></div>${seg}
     ${Object.keys(byCol).length ? `<div class="grid svcgrid" style="margin-bottom:16px">${Object.entries(byCol).map(([c, v]) => { const open = ui.svcOpen === c;
-      return `<div class="card ccard${open ? ' open' : ''}" style="--cc:${esc(college(c).hex)}"><div class="row" style="flex-wrap:nowrap">${unitLogo('college:' + c, c)}<div style="min-width:0"><b>${esc(c)}</b><div class="small muted ccname">${esc(college(c).name)}</div></div></div>
+      return (open ? `<div class="card ccard open" style="--cc:${esc(college(c).hex)}"><div class="row" style="flex-wrap:nowrap">${unitLogo('college:' + c, c)}<div style="min-width:0;flex:1"><b>${esc(c)}</b><div class="small muted ccname">${esc(college(c).name)}</div></div><span class="sub small" style="white-space:nowrap"><b class="num" style="color:var(--tx)">${v.staffed}</b> of ${v.n} staffed · ${v.hrs} hrs</span><button class="btn quiet sm" data-act="svcopen" data-code="${esc(c)}" aria-expanded="true">Close</button></div>`
+        : `<div class="card ccard" style="--cc:${esc(college(c).hex)}"><div class="row" style="flex-wrap:nowrap">${unitLogo('college:' + c, c)}<div style="min-width:0"><b>${esc(c)}</b><div class="small muted ccname">${esc(college(c).name)}</div></div></div>
       <div class="row" style="margin-top:14px;flex-wrap:nowrap;gap:14px">${ring(v.staffed, v.n, 'svc-' + c)}<div><div><span class="num" style="font-size:28px" data-cnt="svc-${esc(c)}">${v.staffed}</span><span class="sub"> of ${v.n}</span></div><span class="sub small">sections staffed · ${v.hrs} hrs</span></div></div>
-      <button class="cctoggle" data-act="svcopen" data-code="${esc(c)}" aria-expanded="${open}">${open ? 'Hide faculty and sections' : 'Show faculty and sections'}<span aria-hidden="true">${open ? '−' : '+'}</span></button>${open ? svcDetail(c, offs.filter(o => o.college === c)) : ''}</div>`; }).join('')}</div>` : ''}
+      <button class="cctoggle" data-act="svcopen" data-code="${esc(c)}" aria-expanded="false">Faculty and sections<span aria-hidden="true">+</span></button>`)
+      + `${open ? svcDetail(c, offs.filter(o => o.college === c)) : ''}</div>`; }).join('')}</div>` : ''}
     ${editTable('servicing')}`;
 }
 // Expanded college card: who teaches its sections, and what is still to staff.
 function svcDetail(c, list) {
   const byFac = {}; list.filter(o => o.facultyId).forEach(o => (byFac[o.facultyId] = byFac[o.facultyId] || []).push(o));
   const codesOf = os => { const m = {}; os.forEach(o => (m[o.code] = m[o.code] || []).push(o.label)); return Object.entries(m); };
-  const por = f => `<a class="svpor" href="#faculty/${f.id}" title="${esc(fullName(f))}">${f.photo ? `<img src="${f.photo}" alt="">` : `<span>${esc(initials(f))}</span>`}</a>`;
+  const pillN = (code, ls) => pill(code).replace(/<\/span>$/, (ls.length > 1 ? `<span class="pn">×${ls.length}</span>` : '') + '</span>').replace(/title="[^"]*"/, `title="${esc(((subj(code) || {}).title || code) + ': ' + ls.join(', '))}"`);
   const fac = Object.entries(byFac).map(([id, os]) => [facOf(id), os]).filter(([f]) => f).sort((a, b) => a[0].last.localeCompare(b[0].last));
   const open = codesOf(list.filter(o => !o.facultyId));
-  return `<div class="svdetail"><div class="svcol"><h3>Assigned</h3>${fac.length ? fac.map(([f, os]) => `<div class="svfac">${por(f)}<div style="min-width:0"><a class="svname" href="#faculty/${f.id}">${esc(fullName(f))}</a><div class="svcodes">${codesOf(os).map(([code, ls]) => `<span class="chip" title="${esc(ls.join(', '))}">${esc(code)}${ls.length > 1 ? ` ×${ls.length}` : ''}</span>`).join('')}</div></div></div>`).join('') : '<p class="small muted">No faculty assigned yet.</p>'}</div>
-    <div class="svcol"><h3>To staff${open.length ? ` · ${open.reduce((a, [, ls]) => a + ls.length, 0)}` : ''}</h3>${open.length ? open.map(([code, ls]) => `<div class="svopen"><div>${pill(code)} <span class="sub">${esc((subj(code) || {}).title || '')}</span></div><div class="small muted">${esc(ls.join(', '))}</div></div>`).join('') + `<button class="btn sm" data-act="svcleft" data-code="${esc(c)}" style="margin-top:6px">Load these</button>` : '<p class="small ok">Every section has a faculty member.</p>'}</div></div>`;
+  return `<div class="svdetail">${fac.length ? `<div class="svfaces">${fac.map(([f, os]) => `<div class="svface"><a class="svpor" href="#faculty/${f.id}" title="${esc(fullName(f))}">${f.photo ? `<img src="${f.photo}" alt="">` : `<span>${esc(initials(f))}</span>`}</a><a class="svname" href="#faculty/${f.id}">${esc(f.last)}</a><div class="svcodes">${codesOf(os).map(([code, ls]) => pillN(code, ls)).join('')}</div></div>`).join('')}</div>` : '<p class="small muted" style="margin:0">No faculty assigned yet.</p>'}
+    ${open.length ? `<div class="svopenl"><div class="small muted">To staff</div>${open.map(([code, ls]) => `<div class="svline">${pill(code)}<span class="svt">${esc((subj(code) || {}).title || '')}</span><span class="small muted">${esc(ls.join(', '))}</span></div>`).join('')}<button class="btn sm" data-act="svcleft" data-code="${esc(c)}">Load these</button></div>` : '<p class="small ok" style="margin:0">Every section has a faculty member.</p>'}</div>`;
 }
 // A college or unit logo, uploaded once and kept with the data; until then, its initials in the college color.
 function unitLogo(key, label) {
@@ -1221,10 +1227,11 @@ function newSubjectDialog(code, req) {
 function distributeDialog(code) {
   const s = S(), T = term();
   const secs = termOfferings().filter(o => !o.facultyId && o.code === code).sort((a, b) => String(a.requestId || a.sectionId).localeCompare(String(b.requestId || b.sectionId)) || (a.slot ?? 0) - (b.slot ?? 0) || a.label.localeCompare(b.label));
-  let cands = active().filter(f => taughtBefore(f.id).has(code) || f.quals.includes(code));
+  const free = active().filter(f => !isLocked(f.id));
+  let cands = free.filter(f => taughtBefore(f.id).has(code) || f.quals.includes(code));
   const basis = cands.length ? 'have taught or are qualified for' : 'work in the same field as';
-  if (!cands.length) cands = active().filter(f => fieldsOf(f).has((subj(code) || {}).discipline));
-  if (!cands.length) cands = active();
+  if (!cands.length) cands = free.filter(f => fieldsOf(f).has((subj(code) || {}).discipline));
+  if (!cands.length) cands = free;
   const plan = L.distribute(s, T, secs, cands, (o, f) => !!fixedClash(o, f)).filter(p => p.ids.length || p.before < p.lim.std).sort((a, b) => b.ids.length - a.ids.length || a.f.last.localeCompare(b.f.last));
   const rows = plan.map(p => ({ f: p.f, n: p.ids.length, before: p.before, lim: p.lim }));
   const h = hrs(secs[0] || { code });
@@ -1485,7 +1492,7 @@ const discOf = code => (subj(code) || {}).discipline || guessDisc(code);
 function hiringNeeds() {
   const open = termOfferings().filter(o => !o.facultyId).sort((a, b) => hrs(b) - hrs(a) || a.code.localeCompare(b.code) || a.label.localeCompare(b.label));
   // 1. current faculty take what they can, up to their standard load: those who taught the subject or are qualified first, then others in the same discipline
-  const rows = facRows().map(r => ({ ...r, room: Math.max(0, r.lim.std - r.h), taught: taughtBefore(r.f.id), fields: fieldsOf(r.f), got: [] }));
+  const rows = facRows().map(r => ({ ...r, room: r.locked ? 0 : Math.max(0, r.lim.std - r.h), taught: taughtBefore(r.f.id), fields: fieldsOf(r.f), got: [] }));
   const absorbed = [], left = [];
   for (const o of open) {
     const h = hrs(o), d = discOf(o.code);
@@ -1829,11 +1836,15 @@ document.addEventListener('click', async e => {
   if (a === 'disc') { const v = b.dataset.v; ui.disc = !v ? [] : ui.disc.includes(v) ? ui.disc.filter(x => x !== v) : ui.disc.concat(v); render(); }
   if (a === 'opensubj') { ui.open = ui.open === b.dataset.code ? null : b.dataset.code; render(); }
   if (a === 'tick') { if (ui.ticked.includes(id)) ui.ticked = ui.ticked.filter(x => x !== id); else if (b.getAttribute('aria-disabled') !== 'true') ui.ticked.push(id); render(); }
+  if (a === 'lockload') { const was = isLocked(id); update(s => { s.loadLocks = (s.loadLocks || []).filter(x => !(x.term === s.term && x.facultyId === id)); if (!was) s.loadLocks.push({ term: s.term, facultyId: id, at: new Date().toISOString() }); }, was ? 'Unlock load' : 'Lock load');
+    if (!was) { const nx = facRows().find(r => !r.locked && r.f.id !== id); toast(`${fullName(facOf(id))}'s load is locked.${nx ? ' Next: ' + fullName(nx.f).replace(/\.$/, '') + '.' : ' Every load is accepted.'}`); } }
+  if (a === 'assign' && isLocked(ui.sel)) { toast('This load is locked. Unlock it to add classes.'); return; }
   if (a === 'assign') {
     const fid = ui.sel, ids = ui.ticked.slice(); flyPrep(ids.map(i => app.querySelector(`.sec[data-id="${CSS.escape(i)}"]`))); ui.ticked = [];
     update(s => s.offerings.forEach(o => { if (ids.includes(o.id)) o.facultyId = fid; }), 'Assign classes');
     const nx = facRows().find(r => r.f.id !== fid && r.need > 0); ui.next = nx ? nx.f.id : null; render();
   }
+  if (a === 'unassign' && isLocked((S().offerings.find(x => x.id === id) || {}).facultyId)) { toast('This load is locked. Unlock it to take classes off.'); return; }
   if (a === 'unassign') update(s => { const o = s.offerings.find(x => x.id === id); o.facultyId = null; if (o.setting !== 'Fixed') o.meetings = []; }, 'Remove class');
   if (a === 'lens') { ui.lens = b.dataset.v; ui.ent = null; render(); }
   if (a === 'generate') startGenerate();
@@ -1948,6 +1959,7 @@ document.addEventListener('dragend', () => { endScheduleDrag(); endLoadingDrag()
 document.addEventListener('dragover', e => { if (ui.drag) scheduleDragOver(e); else if (ui.dragSec) loadingDragOver(e); });
 document.addEventListener('drop', e => { if (ui.drag) scheduleDrop(e); else if (ui.dragSec) loadingDrop(e); });
 function fitFor(o, r) {
+  if (r.locked) return { ok: false, text: 'Load locked' };
   const after = r.h + hrs(o), clash = fixedClash(o, r.f);
   if (clash) return { ok: false, text: clash };
   if (after > r.lim.cap) return { ok: false, text: 'Would be ' + after + ' hrs, above the cap' };
