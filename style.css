@@ -481,11 +481,23 @@ html[data-vt="out"]::view-transition-new(root) { animation: vt-fade-in .34s ease
 ::view-transition { pointer-events: none; } /* clicks during a page change reach the page, never the animation */
 
 /* Load card: mini profile with a portrait card beside the name */
-.mprof { display: flex; gap: 16px; align-items: stretch; }
+.mprof { display: flex; gap: 12px; align-items: stretch; }
 .mpor { flex: none; width: 112px; aspect-ratio: 4 / 5; border-radius: 14px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; text-decoration: none; transition: transform .2s; }
 .mpor:hover { transform: translateY(-2px); }
 .mpor img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; }
 .mpor > span { font-family: Archivo, Inter, sans-serif; font-stretch: 125%; font-weight: 700; font-size: 34px; opacity: .55; }
-.mbody { display: flex; flex-direction: column; gap: 4px; min-width: 0; justify-content: center; }
+.mbody { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; justify-content: center; background: #2c2824; border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; }
 .mbody h2 { margin: 0 0 2px; }
 @media (max-width: 520px) { .mpor { width: 84px; } }
+
+/* Part-time: days available */
+div.f { display: flex; flex-direction: column; gap: 0; font-size: 12px; color: var(--tx2); grid-column: 1 / -1; }
+.dayseg { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.f .dayseg .dchip { min-width: 46px; min-height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line2); background: var(--s2); color: var(--tx2); font: 600 14px/1 Inter, system-ui, sans-serif; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.f .dayseg .dchip:hover { border-color: rgba(245,165,36,0.5); }
+.f .dayseg .dchip[aria-pressed="true"] { background: var(--amber); border-color: var(--amber); color: #1a1206; }
+.blk.off.dayoff { display: flex; align-items: flex-start; justify-content: center; padding-top: 12px; z-index: 0; }
+.week2.six { grid-template-columns: 44px repeat(6, minmax(0, 1fr)); }
+
+/* Load column: subject title above the section */
+.ltitle { font-weight: 500; line-height: 1.3; }

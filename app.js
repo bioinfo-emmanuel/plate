@@ -199,6 +199,7 @@ function fixedClash(o, f) {
     const hit = mine.find(x => x.day === m.day && x.start < m.end && m.start < x.end);
     if (hit) return 'Clashes with ' + hit.o.code + ' ' + hit.o.label + ' on ' + L.DAYS[m.day];
     if (L.parseBlocks(f.unavailable).some(b => b.day === m.day && b.start < m.end && m.start < b.end)) return 'Unavailable on ' + L.DAYS[m.day];
+    if (L.availDays(f) && !L.availDays(f).includes(m.day)) return 'Not available on ' + L.DAYS[m.day];
     if (m.end > L.limits(S(), f).latest) return 'Ends after ' + L.fmt(L.limits(S(), f).latest);
   }
   return '';
@@ -242,7 +243,7 @@ function viewLoading() {
   const load = `${mini}
     <div class="row" style="justify-content:space-between;align-items:baseline"><span><span class="num heronum" data-cnt="load-${f.id}">${cur.h}</span> <span class="sub">of ${cur.lim.std} hrs</span></span><span>${L.status(cur.h, cur.lim)}</span></div>
     ${meter(cur.h, cur.lim, f)}<div class="small muted meterkey"><span><b class="k-std"></b>Standard load, ${cur.lim.std} hrs</span>${cur.lim.deload ? `<span><b class="k-dl"></b>Deloading, ${cur.lim.deload} hrs</span>` : ''}<span>Cap ${cur.lim.cap} hrs · bar runs to ${barScale(f, cur.lim)} hrs</span></div>
-    ${mine.length ? `<table class="t"><tbody>${mine.map(o => `<tr data-flyto="${o.id}"><td style="width:1%">${pill(o.code)}</td><td>${dot(o.college)} ${esc(o.label)}</td><td class="n">${hrs(o)} hrs</td><td style="width:1%"><button class="btn quiet sm" data-act="unassign" data-id="${o.id}">Remove</button></td></tr>`).join('')}</tbody></table>` : `<div class="empty">No classes yet this term.</div>`}
+    ${mine.length ? `<table class="t"><tbody>${mine.map(o => `<tr data-flyto="${o.id}"><td style="width:1%">${pill(o.code)}</td><td>${(subj(o.code) || {}).title ? `<div class="ltitle">${esc(subj(o.code).title)}</div>` : ''}<div class="small sub">${dot(o.college)} ${esc(o.label)}</div></td><td class="n">${hrs(o)} hrs</td><td style="width:1%"><button class="btn quiet sm" data-act="unassign" data-id="${o.id}">Remove</button></td></tr>`).join('')}</tbody></table>` : `<div class="empty">No classes yet this term.</div>`}
     <a class="btn sm" href="#faculty/${f.id}" style="align-self:flex-start">Open profile</a>`;
   const subjList = codes.length ? codes.map((code, i) => {
     const s = subj(code) || {}; const isOpen = ui.open === code; const list = groups[code];
@@ -293,11 +294,12 @@ function viewSchedule() {
   const y = t => (t - start) / 60 * px;
   const f = ui.lens === 'faculty' && facOf(ui.ent);
   const blocks = f ? L.parseBlocks(f.unavailable).concat(s.designations.filter(d => d.facultyId === f.id).flatMap(d => L.parseBlocks(d.office))) : [];
+  const offDays = f && L.availDays(f) ? [0, 1, 2, 3, 4, 5].filter(d => !L.availDays(f).includes(d)) : [];
   const cons = f ? s.consult.filter(c => c.facultyId === f.id && c.term === term()) : [];
   const issues = []; const pr = L.printedSet(s, term()); const lk = o => L.isLocked(s, o, pr) ? ' locked' : '';
   const cols = Array.from({ length: days }, (_, d) => `<div class="col" data-day="${d}" style="height:${y(end)}px">
     ${R.lunchOpts.length ? (() => { const ls = Math.min(...R.lunchOpts.map(w => w.start)), le = Math.max(...R.lunchOpts.map(w => w.end)); return `<div class="lunchband" style="top:${y(ls)}px;height:${y(le) - y(ls)}px" title="Lunch hours: one stays free each day"></div>`; })() : ''}
-    ${blocks.filter(b => b.day === d).map(b => `<div class="blk off" style="top:${y(Math.max(start, b.start))}px;height:${y(Math.min(end, b.end)) - y(Math.max(start, b.start))}px">Unavailable</div>`).join('')}
+    ${offDays.includes(d) ? `<div class="blk off dayoff" style="top:0;height:${y(end)}px">Not available</div>` : blocks.filter(b => b.day === d).map(b => `<div class="blk off" style="top:${y(Math.max(start, b.start))}px;height:${y(Math.min(end, b.end)) - y(Math.max(start, b.start))}px">Unavailable</div>`).join('')}
     ${cons.filter(c => c.day === d).map(c => `<div class="blk off consult k-${L.blockKind(c).toLowerCase()}" style="top:${y(c.start)}px;height:${y(c.end) - y(c.start) - 2}px" title="${esc(L.blockKind(c))} ${esc(L.fmt(c.start))} to ${esc(L.fmt(c.end))}">${esc(L.blockKind(c))}</div>`).join('')}
     ${mts.filter(m => m.day === d).map(m => {
       const iss = L.checkMeeting(s, m.o, m, m.i); iss.forEach(x => issues.push({ ...x, o: m.o, m }));
@@ -422,7 +424,7 @@ function meetingDialog(id) {
 const FQ = { last: 'Last name', first: 'First name', mi: 'Middle initial', post: 'Postnominals (for example MSc, PhD)', emp: 'Employee number', email: 'Work email',
   status: 'Employment status', rank: 'Academic rank', hired: 'Year hired', spec: 'Fields of specialization',
   quals: 'Subjects you are qualified to teach', c1: 'First choice of subject', c2: 'Second choice of subject', c3: 'Third choice of subject',
-  unav: 'Times you cannot teach', heat: 'Avoid rooms that are hot in the afternoon', ground: 'Prefer ground-floor rooms',
+  unav: 'Times you cannot teach', days: 'Days you can teach (part-time faculty only)', heat: 'Avoid rooms that are hot in the afternoon', ground: 'Prefer ground-floor rooms',
   aff: 'Professional affiliations', ach: 'Research, extension, trainings and awards',
   town: 'Municipality or city', province: 'Province', sex: 'Sex assigned at birth', mobile: 'Mobile number',
   lic: 'Licenses and certifications', mem: 'Memberships in professional organizations and societies' };
@@ -459,6 +461,7 @@ function createPlateFacultyForm() {
   form.addSectionHeaderItem().setTitle('Home address').setHelpText('Municipality or city and province only.');
   text(Q.town, true); text(Q.province, true);
   form.addMultipleChoiceItem().setTitle(Q.status).setChoiceValues(['Permanent', 'Temporary', 'COS', 'Part-time']).setRequired(true);
+  form.addCheckboxItem().setTitle(Q.days).setChoiceValues(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']).setHelpText('Leave blank if you are not part-time.');
   form.addListItem().setTitle(Q.rank).setChoiceValues(RANKS).setRequired(true);
   form.addTextItem().setTitle(Q.hired).setHelpText('The year you started at the university, for example 2019.').setValidation(FormApp.createTextValidation().requireNumberBetween(1950, 2100).setHelpText('Enter a year, for example 2019').build());
   text(Q.spec, false, 'Separate with commas, for example: Ecology, Microbiology');
@@ -521,6 +524,7 @@ function facultyChanges(rows) {
     const det = { last, first, mi: g('mi'), post: g('post'), emp, email: g('email'), sex: g('sex'), mobile: g('mobile'), town: g('town'), province: g('province'), status: g('status'), rank: g('rank') === 'Not applicable' ? '' : g('rank'), hired: (g('hired').match(/(19|20)\d\d/) || [''])[0], spec: g('spec'), heat: g('heat'), ground: g('ground') };
     const un = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => { const v = val(r, FQ.unav + ' [' + d + ']'); const am = v.includes(FQ_COLS[0]), pm = v.includes(FQ_COLS[1]); return am && pm ? d : am ? d + ' before 12:00 PM' : pm ? d + ' after 12:00 PM' : ''; }).filter(Boolean).join('; ');
     if (head.some(h => h.startsWith(FQ.unav + ' ['))) det.unavailable = un;
+    if (col(FQ.days) >= 0 && /part/i.test(det.status || (f && f.status) || '')) det.days = L.DAYS.filter(d => g('days').split(/,\s*/).includes(d)).join(', ');
     const labels = Object.fromEntries(FAC_FIELDS.map(([k, l]) => [k, l]));
     for (const [k, v] of Object.entries(det)) {
       if (k !== 'unavailable' && !v) continue; const old = f ? String(f[k] || '') : '';
@@ -1047,7 +1051,7 @@ function offerSheet(unit) {
   return `<div class="pagehead"><div><h1>Offer sheet</h1><p>${esc(unit)} · ${esc(term())} · legal size</p></div><div class="row"><a class="btn quiet" href="#servicing/incoming">Back</a><button class="btn main" data-act="print">Print</button></div></div>${printBox(doc('Proposed Class Schedules', body), true)}`;
 }
 // ---------- Faculty ----------
-const FAC_FIELDS = [['last', 'Last name'], ['first', 'First name'], ['mi', 'Middle initial'], ['post', 'Postnominals'], ['emp', 'Employee no.'], ['sex', 'Sex assigned at birth', ['', 'Female', 'Male']], ['mobile', 'Mobile number'], ['town', 'Municipality or city'], ['province', 'Province'], ['status', 'Status', ['', 'Permanent', 'Temporary', 'COS', 'Part-time']], ['rank', 'Academic rank'], ['email', 'Work email'], ['hired', 'Year hired', 'number'], ['spec', 'Specializations'], ['latestEnd', 'Latest end time (blank uses the rule)'], ['heat', 'Avoid hot rooms', ['', 'Yes', 'No']], ['ground', 'Prefers ground floor', ['', 'Yes', 'No']], ['unavailable', 'Unavailable times (e.g. Tue after 3:00 PM; Fri 1:00 to 4:00 PM)'], ['active', 'Active', ['Yes', 'No']]];
+const FAC_FIELDS = [['last', 'Last name'], ['first', 'First name'], ['mi', 'Middle initial'], ['post', 'Postnominals'], ['emp', 'Employee no.'], ['sex', 'Sex assigned at birth', ['', 'Female', 'Male']], ['mobile', 'Mobile number'], ['town', 'Municipality or city'], ['province', 'Province'], ['status', 'Status', ['', 'Permanent', 'Temporary', 'COS', 'Part-time']], ['rank', 'Academic rank'], ['email', 'Work email'], ['hired', 'Year hired', 'number'], ['spec', 'Specializations'], ['latestEnd', 'Latest end time (blank uses the rule)'], ['heat', 'Avoid hot rooms', ['', 'Yes', 'No']], ['ground', 'Prefers ground floor', ['', 'Yes', 'No']], ['unavailable', 'Unavailable times (e.g. Tue after 3:00 PM; Fri 1:00 to 4:00 PM)'], ['days', 'Days available (part-time)', 'days'], ['active', 'Active', ['Yes', 'No']]];
 function viewFaculty(id) {
   if (id) return facultyProfile(id);
   const fl = ui.ffilter || '';
@@ -1076,12 +1080,13 @@ function miniWeek(f) {
   const mts = L.allMeetings(s, term()).filter(m => m.o.facultyId === f.id);
   const cons = s.consult.filter(c => c.facultyId === f.id && c.term === term());
   const off = L.parseBlocks(f.unavailable).concat(s.designations.filter(d => d.facultyId === f.id).flatMap(d => L.parseBlocks(d.office)));
+  const ad = L.availDays(f); if (ad) [0, 1, 2, 3, 4, 5].filter(d => !ad.includes(d)).forEach(d => off.push({ day: d, start: T0, end: T1 }));
   const col = d => `<div class="wc"><div class="wh">${L.DAYS[d]}</div><div class="wg" style="height:${y(T1)}px">
     ${off.filter(b => b.day === d).map(b => `<div class="wb off" style="top:${y(Math.max(T0, b.start))}px;height:${Math.max(0, y(Math.min(T1, b.end)) - y(Math.max(T0, b.start)) - 2)}px"></div>`).join('')}
     ${cons.filter(c => c.day === d).map(c => `<div class="wb cons" style="top:${y(c.start)}px;height:${y(c.end) - y(c.start) - 2}px">${esc(L.blockKind(c))}</div>`).join('')}
     ${mts.filter(m => m.day === d).map(m => { const [fg] = PILL[(subj(m.o.code) || {}).discipline] || ['#d9cbb4']; return `<div class="wb" style="top:${y(m.start)}px;height:${y(m.end) - y(m.start) - 2}px;background:${fg}"><b>${esc(m.o.code)}${m.kind === 'lab' ? ' lab' : ''}</b>${esc(m.o.label)}${m.room ? ' · ' + esc(m.room) : ''}</div>`; }).join('')}</div></div>`;
   const times = []; for (let t = T0; t < T1; t += 120) times.push(`<span style="top:${y(t) + 22}px">${L.fmt(t).replace(':00', '')}</span>`);
-  return `<div class="week2"><div class="wt">${times.join('')}</div>${[0, 1, 2, 3, 4].map(col).join('')}</div>`;
+  return `<div class="week2${ad && ad.includes(5) ? ' six' : ''}"><div class="wt">${times.join('')}</div>${(ad && ad.includes(5) ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4]).map(col).join('')}</div>`;
 }
 function facultyProfile(id) {
   const f = facOf(id); if (!f) return `<div class="empty">Faculty member not found. <a href="#faculty">Back to faculty</a></div>`;
@@ -1152,7 +1157,7 @@ function editDialog(fid, refresh) {
   dlg.classList.add('side');
   dlg.innerHTML = `<div style="display:flex;flex-direction:column;gap:16px"><div class="row" style="justify-content:space-between"><h2>Edit details</h2><button class="btn quiet sm" data-close>Done</button></div>
     <p class="small muted" style="margin:0">Changes save as you leave each field.</p>
-    <div class="form" style="grid-template-columns:1fr 1fr">${FAC_FIELDS.map(([k, l, t]) => Array.isArray(t) ? `<label class="f">${l}<select data-fac="${fid}" data-k="${k}">${t.map(v => `<option ${String(f[k] || '') === v ? 'selected' : ''} value="${v}">${v || 'Not set'}</option>`).join('')}</select></label>` : `<label class="f">${l}<input data-fac="${fid}" data-k="${k}" type="${t || 'text'}" value="${esc(f[k])}"></label>`).join('')}</div>
+    <div class="form" style="grid-template-columns:1fr 1fr">${FAC_FIELDS.filter(([k]) => k !== 'days' || L.isPartTime(f)).map(([k, l, t]) => t === 'days' ? `<div class="f">${l}<div class="dayseg" role="group" aria-label="${l}">${L.DAYS.map((d, i) => `<button type="button" class="dchip" data-act="facday" data-id="${fid}" data-day="${i}" aria-pressed="${(L.availDays(f) || []).includes(i)}">${d}</button>`).join('')}</div></div>` : Array.isArray(t) ? `<label class="f">${l}<select data-fac="${fid}" data-k="${k}">${t.map(v => `<option ${String(f[k] || '') === v ? 'selected' : ''} value="${v}">${v || 'Not set'}</option>`).join('')}</select></label>` : `<label class="f">${l}<input data-fac="${fid}" data-k="${k}" type="${t || 'text'}" value="${esc(f[k])}"></label>`).join('')}</div>
     ${prefPanel(f)}
     <section class="panel"><div class="ph"><h3>Designations</h3><button class="btn sm" data-act="adddes" data-id="${fid}">Add</button></div>
       ${di.length ? di.map(([d, i]) => `<div class="card form" style="grid-template-columns:1fr 1fr">${[['title', 'Designation'], ['deload', 'Deloading hours', 'number'], ['office', 'Office-hour blocks'], ['memo', 'Memo no.'], ['start', 'Start', 'date'], ['end', 'End', 'date']].map(([k, l, t]) => `<label class="f">${l}<input data-coll="designations" data-i="${i}" data-k="${k}" type="${t || 'text'}" value="${esc(d[k])}"></label>`).join('')}<div><button class="btn quiet sm danger" data-act="delrow" data-coll="designations" data-i="${i}">Remove designation</button></div></div>`).join('') : '<p class="muted small" style="margin:0">None. Deloading hours lower the teaching standard and cap.</p>'}</section>
@@ -1838,6 +1843,7 @@ document.addEventListener('click', async e => {
   if (a === 'reset' && confirm('Replace everything on this device with the intake sheet data? Download a backup first if you need your changes.')) { await resetToIntake(); toast('Reset to intake data. Undo is available.'); }
   if (a === 'addfac') { const nid = uid(); update(s => s.faculty.push({ id: nid, emp: '', last: 'New', first: 'Faculty', mi: '', post: '', status: '', rank: '', email: '', hired: '', spec: '', quals: [], latestEnd: '', heat: '', ground: '', unavailable: '', active: 'Yes', photo: '' }), 'Add faculty'); location.hash = '#faculty/' + nid; }
   if (a === 'delfac') { const n = termOfferings().filter(o => o.facultyId === id).length; if (dlg.open) dlg.close(); if (confirm(`Delete ${fullName(facOf(id))}?${n ? ` Their ${n} classes this term go back to Leftovers.` : ''} To keep the record, set Active to No instead.`)) { update(s => { s.faculty = s.faculty.filter(f => f.id !== id); s.designations = s.designations.filter(d => d.facultyId !== id); s.offerings.forEach(o => { if (o.facultyId === id) { o.facultyId = null; if (o.setting !== 'Fixed') o.meetings = []; } }); }, 'Delete faculty'); location.hash = '#faculty'; } }
+  if (a === 'facday') { const day = +b.dataset.day; update(s => { const f = s.faculty.find(x => x.id === id); const cur = L.parseDays(f.days || ''); const next = cur.includes(day) ? cur.filter(d => d !== day) : cur.concat(day); f.days = L.DAYS.filter((_, i) => next.includes(i)).join(', '); }, 'Change available days'); }
   if (a === 'adddes') update(s => s.designations.push({ facultyId: id, title: '', deload: 0, office: '', memo: '', start: new Date().toISOString().slice(0, 10), end: '' }), 'Add designation');
   if (a === 'print') { if (id) logProgram(id, { hash: L.programHash(S(), id, term()), at: new Date().toISOString(), signed: false }); setTimeout(() => window.print(), 50); }
   if (a === 'printall') { const at = new Date().toISOString(); active().filter(f => termOfferings().some(o => o.facultyId === f.id)).forEach(f => logProgram(f.id, { hash: L.programHash(S(), f.id, term()), at, signed: false })); setTimeout(() => window.print(), 50); }
@@ -1864,7 +1870,7 @@ document.addEventListener('click', async e => {
   if (a === 'unqual') update(s => { const f = s.faculty.find(x => x.id === id); f.quals = f.quals.filter(c => c !== b.dataset.code); }, 'Edit qualified subjects');
   if (a === 'logodel') update(s => { delete s.logos[b.dataset.name]; delete s.logoMeta[b.dataset.name]; }, 'Remove logo');
   if (a === 'logo') { const name = b.dataset.name; const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.onchange = async () => { try { const url = await shrink(inp.files[0], name.startsWith('__') ? 240 : /^(college|unit):/.test(name) ? 160 : 96, 'image/png'); const dark = await isDarkLogo(url); update(s => { s.logos[name] = url; s.logoMeta[name] = { dark }; }, 'Add logo'); } catch (err) { alert(err.message); } }; inp.click(); }
-  if ((a === 'adddes' || a === 'delrow') && ui.editing && dlg.open) setTimeout(() => editDialog(ui.editing, true), 0);
+  if ((a === 'adddes' || a === 'delrow' || a === 'facday') && ui.editing && dlg.open) setTimeout(() => editDialog(ui.editing, true), 0);
   if (a === 'lock') lockVault();
   if (a === 'evalfac') { ui.evalFac = id; render(); }
   if (a === 'chpass') { const p = prompt('New passcode (at least 8 characters)'); if (p && p.length >= 8) { const v = await V.changePasscode(S().vault, ui.vaultKey, p); update(s => { s.vault = v; }, 'Change passcode'); toast('Passcode changed.'); } else if (p) toast('The passcode needs at least 8 characters.'); }
@@ -1884,7 +1890,7 @@ document.addEventListener('change', async e => {
   if (t.dataset.coll === 'subjects' && ['title', 'lec', 'lab', 'units'].includes(t.dataset.k)) { const sj = S().subjects[+t.dataset.i]; if (sj && sj.needsDetails) { delete sj.needsDetails; sj.notes = String(sj.notes || '').replace(/^Needs details[^.]*\.\s*/, ''); } }
   if (t.dataset.coll) { const c = t.dataset.coll, i = +t.dataset.i, k = t.dataset.k; update(s => { s[c][i][k] = t.type === 'number' ? (t.value === '' ? '' : +t.value) : t.value; if (c === 'sections' || c === 'servicing' || c === 'curriculum' || c === 'subjects' || c === 'providers') syncOfferings(s); }, 'Edit ' + c); }
   else if (t.dataset.setting) update(s => { s.settings[t.dataset.setting] = t.value; }, 'Edit rule');
-  else if (t.dataset.fac) update(s => { s.faculty.find(f => f.id === t.dataset.fac)[t.dataset.k] = t.value; }, 'Edit faculty');
+  else if (t.dataset.fac) { update(s => { s.faculty.find(f => f.id === t.dataset.fac)[t.dataset.k] = t.value; }, 'Edit faculty'); if (t.dataset.k === 'status' && ui.editing && dlg.open) setTimeout(() => editDialog(ui.editing, true), 0); }
   else if (t.dataset.qual) update(s => { const f = s.faculty.find(x => x.id === t.dataset.qual); f.quals = t.checked ? [...new Set(f.quals.concat(t.value))] : f.quals.filter(q => q !== t.value); }, 'Edit qualified subjects');
   else if (t.dataset.act === 'term') { update(s => { s.term = t.value; syncOfferings(s); }, 'Change term'); ui.ticked = []; ui.next = null; }
   else if (t.dataset.act === 'ent') { ui.ent = t.value; render(); }

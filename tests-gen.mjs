@@ -126,4 +126,17 @@ assert.ok(scores.compact.campusDays <= scores.balanced.campusDays, 'compact uses
   for (const o of pe) { const m = o.meetings[0]; assert.ok(m.end <= 660 || m.start >= 780, 'PE out of the hot hours (11 AM to 1 PM)'); assert.equal(o.status, 'Offered'); }
   assert.ok(new Set(pe.map(o => o.meetings[0].day + ':' + o.meetings[0].start)).size > 1, 'spread across times');
 }
+// part-timers: Generate keeps them to their days, Saturday included when they marked it
+{
+  const { S, T } = fresh(); const f = S.faculty.find(x => x.id === 'f2'); f.status = 'Part-time'; f.days = 'Tue, Sat';
+  generate(S, T, 'balanced'); placeBlocks(S, T);
+  const mine = allMeetings(S, T).filter(m => m.o.facultyId === 'f2');
+  assert.ok(mine.length > 0, 'part-timer has classes');
+  assert.ok(mine.every(m => m.day === 1 || m.day === 5), 'only Tue and Sat');
+  assert.ok(S.consult.filter(c => c.facultyId === 'f2').every(c => c.day === 1 || c.day === 5), 'consultation on their days');
+  assert.ok(!allMeetings(S, T).some(m => m.day === 5 && m.o.facultyId !== 'f2' && m.o.kind !== 'in'), 'no Saturday for others');
+  const m = { kind: 'lec', day: 2, start: 480, end: 540 }; const o = mine[0].o;
+  assert.ok(checkMeeting(S, o, m, -1).some(x => x.level === 'error' && /Not available on Wed/.test(x.text)), 'flags a day they cannot teach');
+  assert.ok(!checkMeeting(S, o, { ...m, day: 5 }, -1).some(x => /Saturday class/.test(x.text)), 'no Saturday warning for them');
+}
 console.log('Generate checks passed');

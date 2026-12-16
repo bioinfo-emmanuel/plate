@@ -78,6 +78,9 @@ export function rules(settings) {
 }
 
 export const isCOS = f => /cos|contract|part/i.test(f.status || '');
+export const isPartTime = f => /part/i.test((f && f.status) || '');
+// Days a part-time faculty member can teach (0 = Mon … 5 = Sat), or null when any weekday is fine.
+export function availDays(f) { if (!isPartTime(f)) return null; const d = parseDays(f.days || ''); return d.length ? [...new Set(d)].sort((a, b) => a - b) : null; }
 // One of the lunch hour options stays free among these meetings (all on one day).
 export function lunchFree(R, list) { return !R.lunchOpts.length || R.lunchOpts.some(w => !list.some(x => x.start < w.end && w.start < x.end)); }
 // PE and similar subjects stay out of the hot hours (around noon and mid-afternoon, Term → Rules).
@@ -157,7 +160,8 @@ export function checkMeeting(state, o, m, ignoreIndex = -1) {
   const subj = bySubject(state)[o.code] || {};
   const others = allMeetings(state, o.term).filter(x => !(x.o.id === o.id && x.i === ignoreIndex));
   const err = t => issues.push({ level: 'error', text: t }), warn = t => issues.push({ level: 'warn', text: t });
-  if (m.day === 5 && o.kind !== 'in') warn('Saturday class (Generate never uses Saturday)');
+  { const ad = f && availDays(f); if (ad && !ad.includes(m.day)) err('Not available on ' + DAYS[m.day] + ' (part-time: ' + ad.map(d => DAYS[d]).join(', ') + ')');
+    if (m.day === 5 && o.kind !== 'in' && !(ad && ad.includes(5))) warn('Saturday class (Generate never uses Saturday)'); }
   if (hotBlocked(R, o.code, m)) warn(o.code + ' during the hot hours (' + R.hotWins.map(w => fmt(w.start) + '–' + fmt(w.end)).join(', ') + ')');
   if (m.start < R.first) err('Starts before ' + fmt(R.first));
   for (const x of others) {
@@ -241,8 +245,9 @@ function bestSlot(state, o, sess, R, style = 'balanced', preferRoom = '') {
   const f = state.faculty.find(x => x.id === o.facultyId); if (!f) return null; const lim = limits(state, f);
   const sec = style === 'compact' ? allMeetings(state, o.term).filter(x => x.o.id !== o.id && sectionKey(x.o) === sectionKey(o)).concat((o.meetings || []).map(m => ({ ...m }))) : [];
   const within = o.kind === 'svc' && o.setting === 'Within';
-  let days = [0, 1, 2, 3, 4]; // Generate never uses Saturday; place a class there by hand when needed
-  if (within && o.days) days = parseDays(o.days);
+  // Generate never uses Saturday, except for part-timers who teach on Saturday; part-timers keep to their days
+  let days = availDays(f) || [0, 1, 2, 3, 4];
+  if (within && o.days) days = parseDays(o.days).filter(d => days.includes(d));
   const all = allMeetings(state, o.term).filter(x => x.o.id !== o.id);
   const secOf = sectionKey(o), myBlocks = (state.consult || []).filter(c => c.facultyId === f.id && c.term === o.term);
   const lo = within && o.start ? Math.max(R.first, toMin(o.start)) : R.first;
@@ -336,7 +341,7 @@ export function slotMap(state, o, mins, kind, ignoreIndex = -1, room = '') {
       if (cand.level === 'ok') break;
       if (!e || !/Room .* is taken|Room holds/.test(e.text)) break; // only try other rooms when the room is the problem
     }
-    if (best.level === 'ok' && day === 5) { best.level = 'warn'; best.reason = 'Saturday class, placed by hand only'; }
+    if (best.level === 'ok' && day === 5 && !((availDays(state.faculty.find(x => x.id === o.facultyId) || {}) || []).includes(5))) { best.level = 'warn'; best.reason = 'Saturday class, placed by hand only'; }
     if (best.level === 'ok' && R.common.some(b => b.day === day && start < b.end && b.start < start + mins)) { best.level = 'warn'; best.reason = 'Inside the protected common time'; }
     out.push(best);
   }
@@ -366,11 +371,11 @@ export function placeBlocks(state, term, onlyFid) {
         && !blocked.some(b => b.day === m.day && b.start < m.end && m.start < b.end)
         && !mine().some(c => c.day === m.day && c.start < m.end && m.start < c.end)
         && lunchFree(R, state.offerings.filter(o => o.term === term && o.facultyId === f.id).flatMap(o => (o.meetings || []).filter(x => x.day === m.day)).concat(mine().filter(c => c.day === m.day), [m]))
-        && m.start >= R.first && m.end <= lim.latest;
+        && m.start >= R.first && m.end <= lim.latest && (!availDays(f) || availDays(f).includes(m.day));
       const tryPlace = parts => {
         const placed = [];
         // prefer days with fewer blocks already, so research, extension and consultation spread across the week
-        const days = [0, 1, 2, 3, 4].sort((a, b) => mine().filter(c => c.day === a).length - mine().filter(c => c.day === b).length);
+        const days = (availDays(f) || [0, 1, 2, 3, 4]).slice().sort((a, b) => mine().filter(c => c.day === a).length - mine().filter(c => c.day === b).length);
         for (const mins of parts) {
           let got = null;
           for (const day of days) {
