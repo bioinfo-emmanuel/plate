@@ -98,7 +98,7 @@ function syncOfferings(s) {
 const fixedMeetings = o => { const st = L.toMin(o.start), en = L.toMin(o.end); return st != null && en != null ? L.parseDays(o.days).map(d => ({ kind: 'lec', day: d, start: st, end: en, room: '' })) : []; };
 
 // ---------- router ----------
-const routes = { term: viewTerm, loading: viewLoading, schedule: viewSchedule, servicing: viewServicing, faculty: viewFaculty, students: viewStudents, exams: viewExams, reports: viewReports, evaluation: viewEvaluation, print: viewPrint };
+const routes = { term: viewTerm, loading: viewLoading, schedule: viewSchedule, servicing: viewServicing, faculty: viewFaculty, students: viewStudents, advise: viewAdvise, exams: viewExams, reports: viewReports, evaluation: viewEvaluation, print: viewPrint };
 // Which element is which across a redraw: built from its data attributes.
 const KEY_ATTRS = ['data-coll', 'data-i', 'data-k', 'data-setting', 'data-fac', 'data-pref', 'data-qual', 'data-rec', 'data-code', 'data-exam', 'data-ev', 'data-lsearch', 'data-sync', 'data-act', 'data-id', 'data-advsec', 'value'];
 const keyOf = el => el && el !== document.body ? el.tagName + KEY_ATTRS.filter(k => el.hasAttribute(k) && (k !== 'value' || el.type === 'checkbox')).map(k => `[${k}="${CSS.escape(el.getAttribute(k))}"]`).join('') : null;
@@ -127,8 +127,9 @@ function render() {
 function draw() {
   const [r, ...rest] = (location.hash.slice(1) || 'loading').split('/'); const arg = rest.length ? rest.join('/') : undefined;
   document.querySelectorAll('nav.main a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + r));
+  document.body.classList.toggle('smode', r === 'advise');
   app.innerHTML = (routes[r] || viewLoading)(arg ? decodeURIComponent(arg) : null);
-  $('#ready').innerHTML = r === 'evaluation' || r === 'print' ? '' : readiness();
+  $('#ready').innerHTML = r === 'evaluation' || r === 'print' || r === 'advise' ? '' : readiness();
   headerState();
 }
 function headerState() {
@@ -1734,7 +1735,7 @@ function viewStudents(id) {
   return `<div class="pagehead"><div><h1>Students</h1><p>${list.length} students in advising · ${esc(term())}</p></div><div class="row"><button class="btn" data-act="stuform">Student form</button></div></div>
     ${editTable('students')}
     ${list.length ? `<div class="grid" style="margin-top:16px">${list.map(st => { const adv = S().advised.find(a => a.studentId === st.id && a.term === term());
-      return `<a class="card" href="#students/${encodeURIComponent(st.id)}" style="text-decoration:none"><b style="font-weight:600">${esc(st.last)}, ${esc(st.first)}</b><span class="small sub" style="display:block">${esc(st.program)} · year ${esc(st.level)} · ${esc(st.type)}</span><span class="small ${adv ? 'ok' : 'muted'}">${adv ? 'Advised · ' + adv.items.length + ' subjects' : 'Not advised yet this term'}</span></a>`; }).join('')}</div>` : ''}`;
+      return `<a class="card" href="#students/${encodeURIComponent(st.id)}" style="text-decoration:none"><b style="font-weight:600">${esc(st.last)}, ${esc(st.first)}</b><span class="small sub" style="display:block">${esc(st.program)} · year ${esc(st.level)} · ${esc(st.type)}</span><span class="small ${adv ? (adv.status === 'Pending' ? 'warn' : 'ok') : 'muted'}">${adv ? (adv.status === 'Pending' ? 'Waiting for approval · ' : 'Advised · ') + adv.items.length + ' subjects' : 'Not advised yet this term'}</span></a>`; }).join('')}</div>` : ''}`;
 }
 function studentProfile(id) {
   const s = S(); const st = s.students.find(x => x.id === id); if (!st) return `<div class="empty">Student not found. <a href="#students">Back to students</a></div>`;
@@ -1748,7 +1749,7 @@ function studentProfile(id) {
   const clashOf = it => it.o && picked.find(p => p !== it && p.o && p.o.meetings.some(a => it.o.meetings.some(b => a.day === b.day && a.start < b.end && b.start < a.end)));
   const sectionSel = it => { const own = s.offerings.filter(o => o.term === T && o.code === it.code && o.kind === 'own'); return own.length ? `<select data-advsec="${esc(it.code)}" style="max-width:100%">${own.map(o => `<option value="${o.id}" ${o.id === it.offeringId ? 'selected' : ''}>${esc(o.label)} · ${shortTimes(o)}</option>`).join('')}</select>` : `<span class="small muted">${subj(it.code) ? 'No section this term yet' : 'Offered by another department'}</span>`; };
   return `<div class="pagehead"><div class="row" style="flex-wrap:nowrap"><a class="btn quiet sm" href="#students">Students</a><div><h1>${esc(st.last)}, ${esc(st.first)}</h1><p>${esc(st.id)} · ${esc(st.program)} ${esc(st.curYear)} curriculum · year ${esc(st.level)} · ${esc(st.type)}${st.prevProgram ? ' · from ' + esc(st.prevProgram) : ''}${st.prevSchool ? ' · from ' + esc(st.prevSchool) : ''}${st.lastTerm ? ' · last enrolled ' + esc(st.lastTerm) : ''}</p>${st.notes ? `<p class="small muted" style="margin-top:4px">Note from the student: ${esc(st.notes)}</p>` : ''}</div></div>
-    <div class="row"><button class="btn" data-act="suggest">Suggest a load</button><button class="btn main" data-act="saveadv" ${draft.items.length ? '' : 'aria-disabled="true"'}>Save advised load</button><button class="btn quiet" data-act="print">Print advising slip</button></div></div>
+    <div class="row"><button class="btn main" data-act="smstart">Student mode</button><button class="btn" data-act="suggest">Suggest a load</button><button class="btn" data-act="saveadv" ${draft.items.length ? '' : 'aria-disabled="true"'}>Save advised load</button><button class="btn quiet" data-act="print">Print advising slip</button></div></div>
     ${(() => { const hasRec = s.records.some(r => r.studentId === st.id), saved = s.advised.find(a => a.studentId === st.id && a.term === T);
       const same = saved && JSON.stringify(saved.items) === JSON.stringify(draft.items); ui.advSteps = [hasRec ? 'done' : 'now', same ? 'done' : hasRec ? 'now' : '']; return ''; })()}
     <div class="cols stepcols"><section class="panel ${ui.advSteps[0]}" style="flex:1.2;min-width:0"><div class="ph"><h3 class="steph">${stepN(1, ui.advSteps[0])}Grades by curriculum</h3><span class="small muted">Set each subject's result. Passed and Credited count toward prerequisites.</span></div>
@@ -1766,6 +1767,149 @@ function studentProfile(id) {
       <table><thead><tr><th>Code</th><th>Descriptive title</th><th>Section</th><th>Schedule</th><th>Units</th></tr></thead><tbody>${picked.map(it => `<tr><td>${esc(it.code)}</td><td>${esc((subj(it.code) || {}).title || '')}</td><td>${it.o ? esc(it.o.label) : subj(it.code) ? 'To be opened' : 'Other department'}</td><td>${it.o ? (it.o.meetings || []).map(m => meetText(m) + (m.room ? ' ' + m.room : '')).join('<br>') : ''}</td><td>${+(subj(it.code) || {}).units || 3}</td></tr>`).join('')}</tbody></table>
       <p>Total units: <b>${units}</b></p><div class="sig"><div class="sigbox"><span>Student:</span><div class="line"><b>${esc(st.first)} ${esc(st.last)}</b></div></div><div class="sigbox"><span>Advised by:</span><div class="line"><b>${esc((s.settings['Prepared by'] || '').split(',')[0])}</b><br>Program Chairperson</div></div></div>`, T))}`;
 }
+
+// ---------- Student mode (advising in front of the student) ----------
+// The student sees where they are in the curriculum, the subjects PLATE set for the term, and assembles a week by
+// dragging section cards onto a timetable. Leaving the mode and approving both need the Program Chairperson's PIN.
+const SM_TAG = ['Retake', 'Back subject', '', 'Advance'];
+function smState(st) {
+  const s = S(), T = term();
+  if (!ui.sm || ui.sm.sid !== st.id || ui.sm.term !== T) {
+    const saved = s.advised.find(a => a.studentId === st.id && a.term === T);
+    const pick = {}; (saved ? saved.items : []).forEach(i => { if (i.offeringId) pick[i.code] = i.offeringId; });
+    ui.sm = { sid: st.id, term: T, step: 'map', pick, sel: null };
+  }
+  return ui.sm;
+}
+const smMeet = o => (o.meetings || []).map(m => ({ o, code: o.code, day: m.day, start: m.start, end: m.end, kind: m.kind }));
+const smHit = (a, b) => a.code !== b.code && a.day === b.day && a.start < b.end && b.start < a.end;
+function smPlaced(ev, pick) { return ev.items.filter(i => pick[i.code]).map(i => S().offerings.find(o => o.id === pick[i.code])).filter(Boolean); }
+function smFit(ev, pick, code, o) {
+  const R = L.rules(S().settings); const others = smPlaced(ev, pick).filter(x => x.code !== code).flatMap(smMeet), mine = smMeet(o);
+  const x = [...new Set(mine.flatMap(a => others.filter(b => smHit(a, b)).map(b => b.code)))];
+  const noLunch = d => { const l = others.concat(mine).filter(m => m.day === d); return l.length && !L.lunchFree(R, l); };
+  const before = d => { const l = others.filter(m => m.day === d); return l.length && !L.lunchFree(R, l); };
+  const nl = [...new Set(mine.map(m => m.day))].filter(d => noLunch(d) && !before(d)).map(d => L.DAYS[d]);
+  return { x, nl };
+}
+function smGrad(st, ev) { const g = L.projectGrad(S(), st, term(), ev.items.map(i => i.code)); const tp = termParts(g.term);
+  return `<div class="small sub">Expected graduation</div><div class="smgrad">${esc(tp.sem)}, A.Y. ${esc(tp.ay)}</div><div class="small" style="font-weight:600;color:${g.delay ? 'var(--amber)' : 'var(--ok)'}">${g.delay ? g.delay + (g.delay === 1 ? ' year delay' : ' years delay') : 'On time'}</div>`; }
+function smGridHTML(ev, pick, preview) {
+  const R = L.rules(S().settings), start = R.first, end = SCHED_END, px = 46, y = t => (t - start) / 60 * px;
+  const base = smPlaced(ev, pick).flatMap(smMeet);
+  const clash = new Set(); base.forEach(a => base.forEach(b => { if (smHit(a, b)) { clash.add(a); clash.add(b); } }));
+  const pv = preview ? S().offerings.find(o => o.id === preview) : null;
+  const ghosts = pv ? smMeet(pv).map(g => ({ ...g, w: [...new Set(base.filter(b => smHit(g, b)).map(b => b.code))] })) : [];
+  const blk = (m, cls, extra = '') => `<div class="smblk ${m.kind === 'lab' ? 'lab' : ''} ${m.o.kind === 'in' ? 'ge' : ''} ${cls}" style="top:${y(m.start) + 1}px;height:${y(m.end) - y(m.start) - 2}px"${extra}><b>${esc(m.code)}${m.kind === 'lab' ? ' lab' : ''}</b>${esc(m.o.label)}<br>${L.fmt(m.start)}–${L.fmt(m.end)}${m.w && m.w.length ? `<span class="tag">Clashes with ${esc(m.w.join(', '))}</span>` : ''}</div>`;
+  const hours = []; for (let t = start; t < end; t += 60) hours.push(`<span style="top:${y(t)}px">${L.fmt(t).replace(':00', '')}</span>`);
+  const lunch = R.lunchOpts.length ? [Math.min(...R.lunchOpts.map(w => w.start)), Math.max(...R.lunchOpts.map(w => w.end))] : null;
+  return `<div></div>${L.DAYS.map(d => `<div class="dh">${d}</div>`).join('')}<div class="tcol" style="height:${y(end)}px">${hours.join('')}</div>` + L.DAYS.map((d, i) => `<div class="col" style="height:${y(end)}px">${lunch ? `<div class="lunch" style="top:${y(lunch[0])}px;height:${y(lunch[1]) - y(lunch[0])}px"></div>` : ''}${
+    base.filter(m => m.day === i).map(m => blk(m, `${clash.has(m) ? 'clash' : ''} ${pv && m.code === pv.code ? 'dim' : ''} ${m.code === ui.smNew ? 'new' : ''}`, ` data-act="smun" data-code="${esc(m.code)}" role="button" tabindex="0" title="Take ${esc(m.code)} off"`)).join('')}${
+    ghosts.filter(g => g.day === i).map(g => blk(g, 'ghost' + (g.w.length ? ' clash' : ''))).join('')}</div>`).join('');
+}
+function smChecks(ev, pick) {
+  const R = L.rules(S().settings), base = smPlaced(ev, pick).flatMap(smMeet);
+  const cl = [...new Set(base.flatMap(a => base.filter(b => smHit(a, b)).map(b => b.code)))];
+  const nl = L.DAYS.filter((d, i) => { const l = base.filter(m => m.day === i); return l.length && !L.lunchFree(R, l); });
+  const need = ev.items.filter(i => i.sections.length), miss = need.filter(i => !pick[i.code]).map(i => i.code);
+  return { cl, nl, miss, need, n: need.length - miss.length };
+}
+function viewAdvise(id) {
+  const s = S(), st = s.students.find(x => x.id === id); if (!st) return `<div class="empty">Student not found.</div>`;
+  const T = term(), sm = smState(st), ev = L.evaluate(s, st, T), pick = sm.pick;
+  const done = L.passed(s, st.id), recOf = code => (s.records.find(r => r.studentId === st.id && r.code === code) || {}).result || '';
+  const curr = s.curriculum.filter(c => c.program === st.program && (!st.curYear || c.year === String(st.curYear)));
+  const evc = new Set(ev.items.map(i => i.code));
+  const state = c => done.has(c) ? 'passed' : /retake|fail|drop|incomplete/i.test(recOf(c)) ? 'retake' : evc.has(c) ? 'open' : 'locked';
+  const total = curr.reduce((a, c) => a + (+(subj(c.code) || {}).units || 3), 0), got = curr.filter(c => done.has(c.code)).reduce((a, c) => a + (+(subj(c.code) || {}).units || 3), 0);
+  const chk = smChecks(ev, pick), saved = s.advised.find(a => a.studentId === st.id && a.term === T);
+  const chair = (s.settings['Prepared by'] || 'the Program Chairperson').split(',')[0].replace(/(\s+(MSc|MS|MA|MAEd|MAT|PhD|Ph\.D\.?|EdD|DrPH|LPT|RN|RMT|RCh|RChT)\.?)+$/i, '').trim();
+  const step = sm.step;
+  const top = `<div class="smtop"><span class="smmode">Student mode</span><div class="smwho"><b>${esc(st.first)} ${esc(st.last)}</b><span class="small sub">${esc(st.id)} · ${esc(st.program)} ${esc(st.curYear)} curriculum · Year ${esc(st.level)} · ${esc(st.type)}</span></div><button class="btn quiet sm" data-act="smexit">Exit</button></div>
+    <nav class="smsteps" aria-label="Steps">${[['map', 'Where am I'], ['week', 'Assemble your week'], ['send', 'Send for approval']].map(([k, l], i) => `<button data-act="smstep" data-v="${k}" aria-pressed="${step === k}"><span>${i + 1}</span>${l}</button>`).join('')}</nav>`;
+  if (step === 'map') {
+    const years = [...new Set(curr.map(c => +c.level))].sort((a, b) => a - b), sems = ['1st', '2nd', 'Summer'];
+    const tile = c => `<button class="smtile ${state(c.code)}" data-act="smtile" data-code="${esc(c.code)}"><b>${esc(c.code)}</b><span>${esc((subj(c.code) || {}).title || c.cls || '')} · ${+(subj(c.code) || {}).units || 3} units</span></button>`;
+    return top + `<div class="smmapwrap"><div class="smside">
+      <div class="card"><div class="row" style="flex-wrap:nowrap;gap:14px">${ring(got, total, 'smunits')}<div><span class="num heronum">${got}</span><div class="small sub">of ${total} units completed</div></div></div></div>
+      <div class="card lead"><div class="small sub">PLATE's evaluation</div><h3 style="margin:2px 0 8px">Your subjects this term</h3>
+        <div class="smevl">${ev.items.map((it, i) => `<button data-act="smtile" data-code="${esc(it.code)}" style="animation-delay:${150 + i * 110}ms"><b class="${it.tier === 0 ? 'rt' : ''}">${esc(it.code)}</b>${SM_TAG[it.tier] ? `<span class="smtag t${it.tier}">${SM_TAG[it.tier]}</span>` : ''}<span class="u">${it.units} units</span></button>`).join('') || '<p class="small muted">No subjects are open this term.</p>'}</div>
+        <div class="row" style="justify-content:space-between;margin:8px 0 12px"><span class="sub small">${ev.items.length} subjects</span><b>${ev.units} units</b></div>
+        <button class="btn main" data-act="smstep" data-v="week" style="width:100%" ${ev.items.length ? '' : 'disabled'}>Assemble your week</button></div>
+      <div class="card">${smGrad(st, ev)}</div>
+      <div class="card smlegend"><span><i class="passed"></i>Passed</span><span><i class="retake"></i>To retake</span><span><i class="open"></i>This term</span><span><i class="locked"></i>Not yet</span></div>
+      <div class="card" id="smwhy" hidden></div></div>
+      <div class="smmap" id="smmap"><svg id="smlines" aria-hidden="true"></svg>${years.map(yv => `<div class="smyr"><h3>Year ${yv}</h3>${sems.map(se => { const l = curr.filter(c => +c.level === yv && c.sem === se); return l.length ? `<div class="smsem"><b>${se === 'Summer' ? 'Summer' : se + ' semester'}</b>${l.map(tile).join('')}</div>` : ''; }).join('')}</div>`).join('')}</div></div>`;
+  }
+  if (step === 'week') {
+    const deck = it => { const sj = subj(it.code) || {}, on = pick[it.code];
+      return `<div class="smdeck ${on ? 'done' : ''}"><div class="h"><b>${esc(it.code)}</b>${SM_TAG[it.tier] ? `<span class="smtag t${it.tier}">${SM_TAG[it.tier]}</span>` : ''}<span class="small sub" style="margin-left:auto">${it.units} units</span></div><div class="small sub">${esc(sj.title || '')}</div>
+        <div class="smcards">${it.sections.length ? it.sections.map(o => { const me = on === o.id, f = smFit(ev, pick, it.code, o);
+          const cls = me ? 'on' : f.x.length ? 'x' : f.nl.length ? 'l' : '', lab = me ? 'Placed' : !(o.meetings || []).length ? 'No times yet' : f.x.length ? 'Clashes with ' + f.x.join(', ') : f.nl.length ? 'No lunch on ' + f.nl.join(', ') : 'Fits';
+          return `<button class="smcard ${cls} ${o.kind === 'in' ? 'ge' : ''}" data-act="smpick" data-code="${esc(it.code)}" data-id="${o.id}" aria-pressed="${me}"><span class="sn">${esc(o.label)}${o.kind === 'in' && o.provider ? ' · ' + esc(o.provider) : ''}</span><span class="fit">${lab}</span><span class="sm">${(o.meetings || []).map(m => L.DAYS[m.day] + ' ' + L.fmt(m.start) + '–' + L.fmt(m.end)).join(' · ') || 'Times to follow'}</span></button>`; }).join('') : '<span class="small muted">No section yet. The office will schedule it.</span>'}</div></div>`; };
+    return top + `<div class="smweek"><div class="smtray" id="smtray"><h2>Your subjects</h2>${ev.items.map(deck).join('')}</div>
+      <div><div class="smgrid" id="smgrid">${smGridHTML(ev, pick, null)}</div></div>
+      <div class="smside"><div class="card lead"><div class="small sub">Subjects placed</div><div><span class="num heronum">${chk.n}</span> <span class="sub">of ${chk.need.length}</span></div><div class="meter" style="margin:8px 0"><i class="${chk.cl.length ? 'cap' : chk.n === chk.need.length ? 'full' : ''}" style="width:${chk.need.length ? chk.n / chk.need.length * 100 : 100}%"></i></div><div class="small sub">${ev.units} units</div>
+        <div class="small smchecks">${chk.cl.length ? `<div class="err">Clash: ${esc(chk.cl.join(' and '))}. Try another section.</div>` : ''}${chk.nl.length ? `<div class="warn">No lunch hour on ${esc(chk.nl.join(', '))}.</div>` : ''}${chk.miss.length ? `<div class="sub">Still to place: ${esc(chk.miss.join(', '))}</div>` : !chk.cl.length ? '<div class="ok">No clashes</div>' : ''}</div></div>
+        <div class="card">${smGrad(st, ev)}</div><button class="btn main" data-act="smstep" data-v="send">Continue to send</button></div></div>`;
+  }
+  const ok = !chk.cl.length && !chk.miss.length;
+  const stTxt = saved && saved.status === 'Approved' ? ['ok', 'Approved', ''] : saved && saved.status === 'Pending' ? ['sent', 'Sent to ' + chair, 'Waiting for approval'] : ['', 'Not sent yet', ''];
+  return top + `<div class="smsend"><section class="panel"><h3>Your plan for ${esc(T)}</h3><table class="t"><thead><tr><th>Subject</th><th>Section</th><th>Schedule</th><th class="n">Units</th></tr></thead><tbody>${ev.items.map(it => { const o = s.offerings.find(x => x.id === pick[it.code]);
+      return `<tr><td><b>${esc(it.code)}</b><div class="small sub">${esc((subj(it.code) || {}).title || '')}</div></td><td>${o ? esc(o.label) : it.sections.length ? '<span class="warn">Not placed</span>' : 'To be scheduled'}</td><td class="small">${o ? (o.meetings || []).map(meetText).join('<br>') : ''}</td><td class="n">${it.units}</td></tr>`; }).join('')}<tr><td colspan="3"><b>Total</b>${chk.cl.length ? ' <span class="err">· has a clash</span>' : ''}</td><td class="n"><b>${ev.units}</b></td></tr></tbody></table></section>
+    <div class="smside"><div class="card smstatus ${stTxt[0]}"><div class="smst">${esc(stTxt[1])}</div>${stTxt[2] ? `<div class="small sub">${esc(stTxt[2])}</div>` : ''}</div>
+      ${saved && saved.status ? '' : `<button class="btn main" data-act="smsend" ${ok ? '' : `aria-disabled="true" title="${chk.miss.length ? 'Place every subject first' : 'Fix the clash first'}"`}>Send to ${esc(chair.split(' ')[0])}</button>`}
+      ${saved && saved.status === 'Pending' ? `<div class="card"><div class="small sub">Program Chairperson</div><div class="row" style="margin-top:8px"><button class="btn main" data-act="smapprove">Approve</button><button class="btn quiet" data-act="smstep" data-v="week">Adjust</button></div></div>` : ''}
+      <div class="card">${smGrad(st, ev)}</div></div></div>`;
+}
+function smPinDialog(title, then) {
+  const pin = S().settings['Student mode PIN'] || '';
+  dlg.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:14px;min-width:280px"><h2>${esc(title)}</h2>${pin ? '' : '<p class="small sub" style="margin:0">Set a 4-digit PIN. You need it to leave student mode and to approve.</p>'}
+    <input name="p" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required autocomplete="off" aria-label="PIN" class="smpin">
+    <p class="small err" id="smpinerr" style="margin:0" hidden>Wrong PIN</p><div class="row" style="justify-content:flex-end"><button class="btn quiet" value="cancel" formnovalidate>Cancel</button><button class="btn main" value="go">${pin ? 'Continue' : 'Set PIN'}</button></div></form>`;
+  const form = dlg.querySelector('form');
+  form.addEventListener('submit', e => { if (e.submitter && e.submitter.value === 'cancel') return; const v = form.p.value;
+    if (!/^\d{4}$/.test(v)) { e.preventDefault(); return; }
+    if (pin && v !== pin) { e.preventDefault(); dlg.querySelector('#smpinerr').hidden = false; form.p.value = ''; form.animate([{ transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'none' }], { duration: 240 }); return; }
+    if (!pin) update(s => { s.settings['Student mode PIN'] = v; }, 'Set student mode PIN');
+    setTimeout(then, 0); });
+  dlg.showModal(); setTimeout(() => form.p.focus(), 30);
+}
+function smDraw(code) {
+  const map = $('#smmap'), lines = $('#smlines'), why = $('#smwhy'); if (!map || !lines) return;
+  ui.sm.sel = ui.sm.sel === code ? null : code; const sel = ui.sm.sel;
+  lines.innerHTML = ''; map.classList.toggle('focus', !!sel); map.querySelectorAll('.smtile').forEach(t => t.classList.remove('sel', 'hl'));
+  if (why) why.hidden = !sel; if (!sel) return;
+  const st = S().students.find(x => x.id === ui.sm.sid), curr = S().curriculum.filter(c => c.program === st.program && (!st.curYear || c.year === String(st.curYear)));
+  const box = map.getBoundingClientRect(); lines.setAttribute('width', map.scrollWidth); lines.setAttribute('height', map.scrollHeight);
+  const at = c => { const t = map.querySelector(`.smtile[data-code="${CSS.escape(c)}"]`); if (!t) return null; const r = t.getBoundingClientRect(); return { x: r.left - box.left + map.scrollLeft, y: r.top - box.top + map.scrollTop, w: r.width, h: r.height, t }; };
+  const me = at(sel); if (!me) return; me.t.classList.add('sel'); me.t.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: motionOn() ? 'smooth' : 'auto' });
+  const pre = L.codesOf((curr.find(c => c.code === sel) || {}).pre), opens = c => curr.filter(x => L.codesOf(x.pre).includes(c)).map(x => x.code);
+  const chain = []; const go = k => opens(k).forEach(u => { if (!chain.includes(u)) { chain.push(u); go(u); } }); go(sel);
+  const path = (a, b, col) => { if (!a || !b) return; const same = Math.abs(a.x - b.x) < 10; const x1 = same ? a.x : a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x, y2 = b.y + b.h / 2, mx = same ? a.x - 26 : (x1 + x2) / 2; lines.insertAdjacentHTML('beforeend', `<path d="M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="600" stroke-dashoffset="${motionOn() ? 600 : 0}">${motionOn() ? '<animate attributeName="stroke-dashoffset" to="0" dur=".5s" fill="freeze"/>' : ''}</path>`); };
+  pre.forEach(p => { const a = at(p); if (a) { a.t.classList.add('hl'); path(a, me, '#a6e8c6'); } });
+  chain.forEach(u => { const a = at(u); if (a) a.t.classList.add('hl'); }); opens(sel).forEach(u => path(me, at(u), '#f5a524'));
+  if (why) why.innerHTML = `<b>${esc(sel)}</b> <span class="small sub">${esc((subj(sel) || {}).title || '')}</span><p class="small" style="margin:6px 0 0">${pre.length ? `Needs ${esc(pre.join(' and '))}. ` : 'No prerequisite. '}${chain.length ? `Opens ${chain.length} later ${chain.length === 1 ? 'subject' : 'subjects'}: ${esc(chain.join(', '))}.` : 'Nothing later depends on it.'}</p>`;
+}
+// dragging section cards onto the week (mouse, pen and touch); pointing at a card previews it
+let smDrag = null, smEat = false, smPv = '';
+function smPreview(id) {
+  if ((id || '') === smPv) return; smPv = id || ''; const g = $('#smgrid'); if (!g || !ui.sm) return;
+  const st = S().students.find(x => x.id === ui.sm.sid); g.innerHTML = smGridHTML(L.evaluate(S(), st, term()), ui.sm.pick, id || null);
+}
+function smPlace(code, oid) { if (ui.sm.pick[code] === oid) delete ui.sm.pick[code]; else ui.sm.pick[code] = oid; ui.smNew = ui.sm.pick[code] ? code : null; smPv = ''; render(); ui.smNew = null; }
+const smInGrid = e => { const g = $('#smgrid'); if (!g) return false; const r = g.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+document.addEventListener('pointerover', e => { if (smDrag || e.pointerType !== 'mouse' || !ui.sm) return; const tray = e.target.closest && e.target.closest('#smtray'); if (!tray) return; const c = e.target.closest('.smcard'); smPreview(c && c.getAttribute('aria-pressed') !== 'true' ? c.dataset.id : null); });
+document.addEventListener('pointerdown', e => { smEat = false; const c = e.target.closest && e.target.closest('.smcard'); if (!c || e.button) return; smDrag = { code: c.dataset.code, id: c.dataset.id, x: e.clientX, y: e.clientY, el: c, pid: e.pointerId, moved: false }; });
+document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.smcard')) e.preventDefault(); });
+document.addEventListener('pointermove', e => { const d = smDrag; if (!d || e.pointerId !== d.pid) return;
+  if (!d.moved) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return; d.moved = true; const r = d.el.getBoundingClientRect(), f = d.el.cloneNode(true); f.classList.add('smfloat'); f.style.width = r.width + 'px'; d.dx = d.x - r.left; d.dy = d.y - r.top; document.body.append(f); document.body.classList.add('dragging'); d.f = f; d.el.classList.add('lift'); try { d.el.setPointerCapture(e.pointerId); } catch { } smPreview(d.id); }
+  d.f.style.left = (e.clientX - d.dx) + 'px'; d.f.style.top = (e.clientY - d.dy) + 'px'; const g = $('#smgrid'); if (g) g.classList.toggle('over', smInGrid(e)); });
+function smEnd(e, cancel) { const d = smDrag; if (!d || e.pointerId !== d.pid) return; smDrag = null; if (!d.moved) return; smEat = true; document.body.classList.remove('dragging');
+  const ok = !cancel && smInGrid(e), g = $('#smgrid'); if (g) g.classList.remove('over'); d.el.classList.remove('lift');
+  if (ok) { d.f.remove(); ui.sm.pick[d.code] = d.id; ui.smNew = d.code; smPv = ''; render(); ui.smNew = null; }
+  else { const r = d.el.getBoundingClientRect(); d.f.animate([{ left: d.f.style.left, top: d.f.style.top }, { left: r.left + 'px', top: r.top + 'px' }], { duration: 220, easing: 'cubic-bezier(.2,.7,.2,1)' }).onfinish = () => d.f.remove(); smPreview(null); } }
+document.addEventListener('pointerup', e => smEnd(e, false)); document.addEventListener('pointercancel', e => smEnd(e, true));
 
 // ---------- Exams ----------
 function viewExams() {
@@ -1865,6 +2009,16 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
   if (b.getAttribute('aria-disabled') === 'true' && b.dataset.act !== 'tick') return;
   const a = b.dataset.act, id = b.dataset.id;
+  if (a === 'smtile') { smDraw(b.dataset.code); return; }
+  if (a === 'smstep') { ui.sm.step = b.dataset.v; ui.sm.sel = null; smPv = ''; render(); window.scrollTo(0, 0); return; }
+  if (a === 'smpick') { if (smEat) { smEat = false; return; } smPlace(b.dataset.code, id); return; }
+  if (a === 'smun') { delete ui.sm.pick[b.dataset.code]; render(); return; }
+  if (a === 'smstart') { const sid = decodeURIComponent(location.hash.split('/')[1]); smPinDialog(S().settings['Student mode PIN'] ? 'Start student mode' : 'Set a PIN for student mode', () => { ui.sm = null; ui.smLock = '#advise/' + encodeURIComponent(sid); location.hash = ui.smLock; }); return; }
+  if (a === 'smexit') { smPinDialog('Enter your PIN to leave student mode', () => { const sid = ui.sm.sid; ui.smLock = null; location.hash = '#students/' + encodeURIComponent(sid); }); return; }
+  if (a === 'smsend') { const sid = ui.sm.sid, items = Object.entries(ui.sm.pick).map(([code, offeringId]) => ({ code, offeringId }));
+    const st = S().students.find(x => x.id === sid); L.evaluate(S(), st, term()).items.filter(i => !ui.sm.pick[i.code]).forEach(i => items.push({ code: i.code, offeringId: null }));
+    update(s => { s.advised = s.advised.filter(x => !(x.studentId === sid && x.term === s.term)); s.advised.push({ studentId: sid, term: s.term, items, status: 'Pending', sentAt: new Date().toISOString() }); }, 'Send advised load'); ui.adv = null; return; }
+  if (a === 'smapprove') { smPinDialog('Enter your PIN to approve', () => { const sid = ui.sm.sid; update(s => { const r = s.advised.find(x => x.studentId === sid && x.term === s.term); if (r) { r.status = 'Approved'; r.approvedAt = new Date().toISOString(); } }, 'Approve advised load'); ui.adv = null; toast('Approved. The advising slip is ready to print.'); }); return; }
   if (a === 'handoff') handoffDialog(b.dataset.code, b.dataset.college || '');
   if (a === 'takeback') { const ids = new Set(b.dataset.ids.split(',')); update(s => { s.offerings.forEach(o => { if (ids.has(o.id)) delete o.handoff; }); }, 'Take back'); toast(`${ids.size} ${ids.size === 1 ? 'section is' : 'sections are'} back in Leftovers.`); }
   if (a === 'svcopen') { ui.svcOpen = ui.svcOpen === b.dataset.code ? null : b.dataset.code; render(); }
@@ -2028,6 +2182,7 @@ window.addEventListener('plate-save-failed', () => alert('PLATE could not save o
 // item (a faculty card, a student) grows the shared parts, portrait and name, into the page that opens.
 let lastHash = location.hash;
 window.addEventListener('hashchange', () => {
+  if (ui.smLock && location.hash !== ui.smLock) { location.hash = ui.smLock; return; } // student mode stays put until the PIN is entered
   const from = (lastHash.slice(1) || 'loading').split('/'), to = (location.hash.slice(1) || 'loading').split('/'); lastHash = location.hash;
   // shared parts only between pages that show the same item: a list and its detail page, or Loading and a profile
   const pair = (from[0] === to[0] && (from[1] || to[1])) || (from[0] === 'loading' && to[0] === 'faculty' && to[1]) || (to[0] === 'loading' && from[0] === 'faculty' && from[1]);

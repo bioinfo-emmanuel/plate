@@ -421,8 +421,64 @@ export function eligibility(state, student, term) {
     return { ...c, missing, offered, own, ok: offered && !missing.length };
   });
 }
-// Suggested load: lowest year first, sections that do not clash, within the unit limit.
+// What a student takes this term, decided by PLATE: retakes first, then back subjects from earlier years that are offered
+// this semester, then the student's own year, then subjects from later years, up to the unit limit. Co-requisites go together.
+export function evaluate(state, student, term) {
+  const max = +state.settings['Maximum units for irregular students'] || 24;
+  const subj = bySubject(state); const done = passed(state, student.id), lv = +student.level || 1;
+  const res = code => ((state.records || []).find(r => r.studentId === student.id && r.code === code) || {}).result || '';
+  const elig = eligibility(state, student, term);
+  const tier = e => /retake|fail|drop|incomplete/i.test(res(e.code)) ? 0 : +e.level < lv ? 1 : +e.level === lv ? 2 : 3;
+  const ok = elig.filter(e => e.ok).map((e, i) => ({ ...e, i, tier: tier(e) })).sort((a, b) => a.tier - b.tier || a.level - b.level || a.i - b.i);
+  const items = []; let units = 0;
+  for (const e of ok) {
+    const u = +(subj[e.code] || {}).units || 3;
+    if (units + u > max) continue;
+    const co = codesOf(e.co).filter(c => !done.has(c) && !items.some(p => p.code === c) && !ok.some(x => x.code === c));
+    if (co.length) continue;
+    const sections = state.offerings.filter(o => o.term === term && o.code === e.code && (o.kind === 'own' || o.kind === 'in'));
+    items.push({ code: e.code, level: +e.level, tier: e.tier, units: u, sections }); units += u;
+  }
+  const held = elig.filter(e => !e.ok && e.offered && e.missing.length).map(e => ({ code: e.code, missing: e.missing }));
+  return { items, units, max, held };
+}
+// The next term after a term label such as "2nd sem 2026-2027"; Summer only when the curriculum has Summer subjects.
+export function nextTerm(t, summer) {
+  const y = String(t).match(/(\d{4})\s*-\s*(\d{4})/); const a = y ? +y[1] : new Date().getFullYear(); const s = semOf(t);
+  if (s === '1st') return `2nd sem ${a}-${a + 1}`;
+  if (s === '2nd' && summer) return `Summer ${a}-${a + 1}`;
+  return `1st sem ${a + 1}-${a + 2}`;
+}
+// Expected graduation if the student passes what they take now: later terms are filled the same way, by the curriculum.
+// On time is the last term of the curriculum's final year counted from the student's year level.
+export function projectGrad(state, student, term, taking) {
+  const curr = state.curriculum.filter(c => c.program === student.program && (!student.curYear || c.year === String(student.curYear)));
+  const max = +state.settings['Maximum units for irregular students'] || 24; const subj = bySubject(state);
+  const summer = curr.some(c => /summer/i.test(c.sem));
+  const done = new Set([...passed(state, student.id), ...(taking || [])]);
+  const ayOf = t => { const y = String(t).match(/(\d{4})/); return y ? +y[1] : 0; };
+  let last = term, t = term;
+  for (let n = 0; n < 20 && curr.some(c => !done.has(c.code)); n++) {
+    t = nextTerm(t, summer); const sem = semOf(t); let u = 0; const took = [];
+    for (const c of curr.filter(c => !done.has(c.code) && c.sem === sem && codesOf(c.pre).every(p => done.has(p))).sort((a, b) => a.level - b.level)) {
+      const cu = +(subj[c.code] || {}).units || 3; if (u + cu > max) continue; took.push(c.code); u += cu; }
+    took.forEach(c => done.add(c)); if (took.length) last = t;
+  }
+  const top = Math.max(...curr.map(c => +c.level || 0), 4), lastSem = curr.some(c => +c.level === top && /summer/i.test(c.sem)) ? 'Summer' : '2nd';
+  const a0 = ayOf(term) + (top - (+student.level || 1)) - (semOf(term) === '1st' || semOf(term) === '2nd' || /summer/i.test(semOf(term)) ? 0 : 0);
+  const onTime = `${lastSem === 'Summer' ? 'Summer' : '2nd sem'} ${a0}-${a0 + 1}`;
+  const delay = Math.max(0, ayOf(last) - a0);
+  return { term: last, onTime, delay, left: curr.filter(c => !done.has(c.code)).map(c => c.code) };
+}
+// Suggested load: the evaluated subjects with sections that do not clash.
 export function suggestLoad(state, student, term) {
+  const ev = evaluate(state, student, term); const picked = [];
+  const clashes = o => picked.some(p => p.o && (p.o.meetings || []).some(a => (o.meetings || []).some(b => a.day === b.day && a.start < b.end && b.start < a.end)));
+  for (const it of ev.items) { const own = it.sections.filter(o => o.kind === 'own'); const o = own.find(x => !clashes(x)) || (own.length ? null : it.sections.find(x => !clashes(x))) || null; picked.push({ code: it.code, o, units: it.units }); }
+  return { picked, units: ev.units, max: ev.max };
+}
+// Former suggested load: lowest year first, sections that do not clash, within the unit limit.
+export function suggestLoadOld(state, student, term) {
   const max = +state.settings['Maximum units for irregular students'] || 24;
   const subj = bySubject(state); const picked = []; let units = 0;
   const elig = eligibility(state, student, term).filter(e => e.ok).sort((a, b) => a.level - b.level);
