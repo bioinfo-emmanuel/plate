@@ -139,4 +139,12 @@ assert.ok(scores.compact.campusDays <= scores.balanced.campusDays, 'compact uses
   assert.ok(checkMeeting(S, o, m, -1).some(x => x.level === 'error' && /Not available on Wed/.test(x.text)), 'flags a day they cannot teach');
   assert.ok(!checkMeeting(S, o, { ...m, day: 5 }, -1).some(x => /Saturday class/.test(x.text)), 'no Saturday warning for them');
 }
+// handed-off sections: no faculty and no room, but Generate still gives them times
+{
+  const { S, T } = fresh(); const o = S.offerings.find(x => x.term === T && x.kind === 'own' && !x.facultyId) || S.offerings.find(x => x.term === T && x.kind === 'own');
+  delete o.facultyId; o.meetings = []; o.handoff = 'Mathematics';
+  generate(S, T, 'balanced');
+  assert.ok(o.meetings.length > 0, 'handed-off section gets times');
+  assert.ok(o.meetings.every(m => !m.room), 'handed-off section gets no room');
+}
 console.log('Generate checks passed');

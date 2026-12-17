@@ -217,7 +217,7 @@ function viewLoading() {
   const rows = facRows();
   if (!rows.length) return `<div class="pagehead"><div><h1>Loading</h1></div></div><div class="empty">No faculty yet. <a href="#faculty">Add faculty members</a> first.</div>`;
   if (!ui.sel || !facOf(ui.sel)) ui.sel = rows[0].f.id;
-  const open = termOfferings().filter(o => !o.facultyId);
+  const open = termOfferings().filter(o => !o.facultyId && !o.handoff);
   const nextRow = ui.next && rows.find(r => r.f.id === ui.next);
   const head = `<div class="pagehead"><div><h1>Loading</h1><p>Pick a faculty member, then a subject, then its sections.</p></div>
     <div class="row"><div class="seg" role="group" aria-label="View"><button aria-pressed="${ui.view === 'faculty'}" data-act="lview" data-v="faculty">By faculty</button><button aria-pressed="${ui.view === 'left'}" data-act="lview" data-v="left">Leftovers ${open.length}</button><button aria-pressed="${ui.view === 'hire'}" data-act="lview" data-v="hire">Hiring needs</button></div></div></div>
@@ -273,13 +273,18 @@ function viewLoading() {
       <div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:12px"><span class="small ${ui.ticked.length ? 'sub' : 'muted'}">${ui.ticked.length ? `${ui.ticked.length} ${ui.ticked.length === 1 ? 'section' : 'sections'}, ${tickedHrs} hrs · load becomes ${cur.h + tickedHrs} hrs` : 'Tick one or more sections above, then assign them'}</span>${cur.locked ? `<span class="small lockd">${LOCK_ICON} Load locked. Unlock it to add classes.</span>` : `<button class="btn ${ui.ticked.length ? 'main' : ''}" data-act="assign" aria-disabled="${!ui.ticked.length}">Assign to ${esc(f.first.split(' ')[0])}</button>`}</div>
     </section></div>`;
 }
+function handedPanel() {
+  const ho = termOfferings().filter(o => o.handoff); if (!ho.length) return '';
+  const g = {}; ho.forEach(o => { const k = o.handoff + '|' + o.code; (g[k] = g[k] || []).push(o); });
+  return `<section class="panel" style="margin-top:16px"><div class="ph"><h3>Handed off</h3><a class="btn sm" href="#print/handoff">Print handoff slips</a></div><table class="t"><tbody>${Object.values(g).sort((a, b) => a[0].handoff.localeCompare(b[0].handoff) || a[0].code.localeCompare(b[0].code)).map(os => `<tr><td style="width:1%">${pill(os[0].code)}</td><td><b style="font-weight:500">${esc(os[0].handoff)}</b><div class="small muted">${os.length} ${os.length === 1 ? 'section' : 'sections'}: ${esc(os.map(o => o.label).join(', '))}</div></td><td style="width:1%"><button class="btn quiet sm" data-act="takeback" data-ids="${os.map(o => o.id).join(',')}">Take back</button></td></tr>`).join('')}</tbody></table></section>`;
+}
 function leftovers(open, rows) {
-  if (!open.length) return `<div class="empty">Every class this term has a faculty member.</div>`;
+  if (!open.length) return `<div class="empty">Every class this term has a faculty member or was handed off.</div>${handedPanel()}`;
   const total = open.reduce((a, o) => a + hrs(o), 0);
   return `<section class="panel"><div class="ph"><h3>Leftovers</h3><span class="small muted">${open.length} sections, ${total} hrs still open</span></div><table class="t"><tbody>${open.sort((a, b) => a.code.localeCompare(b.code)).map(o => {
     const who = rows.filter(r => r.f.quals.includes(o.code) && r.h + hrs(o) <= r.lim.cap && !fixedClash(o, r.f));
-    return `<tr><td style="width:1%">${pill(o.code)}</td><td><b style="font-weight:500">${esc(o.label)}</b><div class="small muted">${dot(o.college)} ${esc(o.college)} · ${hrs(o)} hrs</div></td><td class="small sub">${who.length ? 'Qualified with room: ' + who.slice(0, 5).map(r => esc(r.f.last) + ' (' + (r.h + hrs(o)) + ' hrs)').join(', ') : 'No qualified faculty member has room. Consider a new hire or an exception.'}</td><td style="width:1%">${who.length ? `<button class="btn sm" data-act="pickfor" data-id="${who[0].f.id}" data-code="${esc(o.code)}">Open ${esc(who[0].f.first.split(' ')[0])}</button>` : ''}</td></tr>`;
-  }).join('')}</tbody></table></section>`;
+    return `<tr><td style="width:1%">${pill(o.code)}</td><td><b style="font-weight:500">${esc(o.label)}</b><div class="small muted">${dot(o.college)} ${esc(o.college)} · ${hrs(o)} hrs</div></td><td class="small sub">${who.length ? 'Qualified with room: ' + who.slice(0, 5).map(r => esc(r.f.last) + ' (' + (r.h + hrs(o)) + ' hrs)').join(', ') : 'No qualified faculty member has room. Consider a new hire or an exception.'}</td><td style="width:1%;white-space:nowrap">${who.length ? `<button class="btn sm" data-act="pickfor" data-id="${who[0].f.id}" data-code="${esc(o.code)}">Open ${esc(who[0].f.first.split(' ')[0])}</button> ` : ''}<button class="btn quiet sm" data-act="handoff" data-code="${esc(o.code)}">Hand off</button></td></tr>`;
+  }).join('')}</tbody></table></section>${handedPanel()}`;
 }
 
 // ---------- Schedule ----------
@@ -291,9 +296,9 @@ function viewSchedule() {
   const R = L.rules(s.settings);
   const match = o => ui.lens === 'faculty' ? o.facultyId === ui.ent : ui.lens === 'section' ? L.sectionKey(o) === ui.ent : false;
   const mts = L.allMeetings(s, term()).filter(m => ui.lens === 'room' ? m.room === ui.ent : match(m.o));
-  const unplaced = offs.filter(o => o.facultyId && sessionsLeft(o).length);
-  const mineUnplaced = ui.lens === 'room' ? [] : offs.filter(o => match(o) && o.facultyId && sessionsLeft(o).length);
-  const noFac = ui.lens === 'section' ? offs.filter(o => match(o) && !o.facultyId) : [];
+  const unplaced = offs.filter(o => (o.facultyId || o.handoff) && sessionsLeft(o).length);
+  const mineUnplaced = ui.lens === 'room' ? [] : offs.filter(o => match(o) && (o.facultyId || o.handoff) && sessionsLeft(o).length);
+  const noFac = ui.lens === 'section' ? offs.filter(o => match(o) && !o.facultyId && !o.handoff) : [];
   const days = 6; const start = R.first, end = SCHED_END, px = HOUR_PX; // Saturday shows so classes can be placed there by hand
   const y = t => (t - start) / 60 * px;
   const f = ui.lens === 'faculty' && facOf(ui.ent);
@@ -309,7 +314,7 @@ function viewSchedule() {
       const iss = L.checkMeeting(s, m.o, m, m.i); iss.forEach(x => issues.push({ ...x, o: m.o, m }));
       const [fg] = PILL[(subj(m.o.code) || {}).discipline] || ['#d9cbb4'];
       if (m.o.kind === 'in') return `<button class="blk inc st-${(m.o.status || 'Waiting').toLowerCase()}${lk(m.o)}" data-flip="${m.o.id}:${m.i}" ${m.o.status === 'Confirmed' ? '' : `draggable="true" data-drag="m" data-i="${m.i}"`} data-act="editmeet" data-id="${m.o.id}" style="top:${y(m.start)}px;height:${y(m.end) - y(m.start) - 2}px" title="${esc(m.o.code + ', ' + m.o.provider + ', ' + (m.o.status || '') + ', ' + meetText(m))}"><b>${esc(m.o.code)}</b><span>${esc(m.o.provider)}</span><span>${esc(m.o.status === 'Confirmed' ? 'Confirmed' : 'Offered')}</span></button>`;
-      const roomTxt = m.room || (m.o.kind === 'svc' ? m.o.college + ' room' : 'No room'), facTxt = facOf(m.o.facultyId) ? facOf(m.o.facultyId).last : 'No faculty';
+      const roomTxt = m.room || (m.o.handoff ? m.o.handoff + ' room' : m.o.kind === 'svc' ? m.o.college + ' room' : 'No room'), facTxt = facOf(m.o.facultyId) ? facOf(m.o.facultyId).last : m.o.handoff ? m.o.handoff : 'No faculty';
       const who = ui.lens === 'faculty' ? roomTxt : ui.lens === 'section' ? roomTxt + ' · ' + facTxt : facTxt;
       const fixed = m.o.kind === 'svc' && m.o.setting === 'Fixed';
       return `<button class="blk ${iss.some(x => x.level === 'error') ? 'bad' : ''}${lk(m.o)}" data-flip="${m.o.id}:${m.i}" ${fixed ? '' : `draggable="true" data-drag="m" data-i="${m.i}"`} data-act="editmeet" data-id="${m.o.id}" style="top:${y(m.start)}px;height:${y(m.end) - y(m.start) - 2}px;background:${fg}" title="${esc(m.o.code + ' ' + m.o.label + ', ' + meetText(m) + (fixed ? ', time set by ' + m.o.college : ', drag to move') + (lk(m.o) ? '. Locked: ' + L.lockReason(s, m.o, pr) : ''))}"><b>${esc(m.o.code)}${m.kind === 'lab' ? ' lab' : ''}</b><span>${esc(m.o.label)}</span><span>${esc(who)}</span></button>`;
@@ -993,12 +998,12 @@ function viewServicing(sub) {
   const offs = termOfferings().filter(o => o.kind === 'svc'); const inc = termIncoming();
   const seg = `<div class="seg" role="group" aria-label="Direction" style="margin-bottom:16px"><button aria-pressed="${view === 'outgoing'}" data-go="#servicing">CAS → Other Colleges · ${offs.length}</button><button aria-pressed="${view === 'incoming'}" data-go="#servicing/incoming">Other Colleges → CAS · ${inc.length}</button></div>`;
   if (view === 'incoming') return `<div class="pagehead"><div><h1>Servicing</h1><p>${esc(term())} · ${inc.filter(o => o.status === 'Confirmed').length} of ${inc.length} incoming classes confirmed</p></div><div class="row"><a class="btn quiet" href="#term/providers">Providers</a></div></div>${seg}${incomingPanel(inc)}`;
-  const byCol = {}; offs.forEach(o => { const c = byCol[o.college] = byCol[o.college] || { n: 0, staffed: 0, hrs: 0 }; c.n++; c.hrs += hrs(o); if (o.facultyId) c.staffed++; });
+  const byCol = {}; offs.forEach(o => { const c = byCol[o.college] = byCol[o.college] || { n: 0, staffed: 0, ho: 0, hrs: 0 }; c.n++; c.hrs += hrs(o); if (o.facultyId) c.staffed++; if (o.handoff) c.ho++; });
   return `<div class="pagehead"><div><h1>Servicing</h1><p>${esc(term())} · ${reqs.length} requests, ${offs.length} sections</p></div></div>${seg}
     ${Object.keys(byCol).length ? `<div class="grid svcgrid" style="margin-bottom:16px">${Object.entries(byCol).map(([c, v]) => { const open = ui.svcOpen === c;
-      return (open ? `<div class="card ccard open" style="--cc:${esc(college(c).hex)}"><div class="row ochead" style="flex-wrap:nowrap">${unitLogo('college:' + c, c)}<div style="min-width:0;flex:1"><b>${esc(c)}</b><div class="small muted ccname">${esc(college(c).name)}</div></div><span class="sub small ocount" style="white-space:nowrap"><b class="num" style="color:var(--tx)">${v.staffed}</b> of ${v.n} staffed · ${v.hrs} hrs</span><button class="btn quiet sm" data-act="svcopen" data-code="${esc(c)}" aria-expanded="true">Close</button></div>`
+      return (open ? `<div class="card ccard open" style="--cc:${esc(college(c).hex)}"><div class="row ochead" style="flex-wrap:nowrap">${unitLogo('college:' + c, c)}<div style="min-width:0;flex:1"><b>${esc(c)}</b><div class="small muted ccname">${esc(college(c).name)}</div></div><span class="sub small ocount" style="white-space:nowrap"><b class="num" style="color:var(--tx)">${v.staffed}</b> of ${v.n - v.ho} staffed${v.ho ? ` · ${v.ho} handed off` : ''} · ${v.hrs} hrs</span><button class="btn quiet sm" data-act="svcopen" data-code="${esc(c)}" aria-expanded="true">Close</button></div>`
         : `<div class="card ccard" style="--cc:${esc(college(c).hex)}"><div class="row" style="flex-wrap:nowrap">${unitLogo('college:' + c, c)}<div style="min-width:0"><b>${esc(c)}</b><div class="small muted ccname">${esc(college(c).name)}</div></div></div>
-      <div class="row" style="margin-top:14px;flex-wrap:nowrap;gap:14px">${ring(v.staffed, v.n, 'svc-' + c)}<div><div><span class="num" style="font-size:28px" data-cnt="svc-${esc(c)}">${v.staffed}</span><span class="sub"> of ${v.n}</span></div><span class="sub small">sections staffed · ${v.hrs} hrs</span></div></div>
+      <div class="row" style="margin-top:14px;flex-wrap:nowrap;gap:14px">${ring(v.staffed, v.n - v.ho, 'svc-' + c)}<div><div><span class="num" style="font-size:28px" data-cnt="svc-${esc(c)}">${v.staffed}</span><span class="sub"> of ${v.n - v.ho}</span></div><span class="sub small">sections staffed · ${v.hrs} hrs${v.ho ? `<br>${v.ho} handed off` : ''}</span></div></div>
       <button class="cctoggle" data-act="svcopen" data-code="${esc(c)}" aria-expanded="false">Faculty and sections<span aria-hidden="true">+</span></button>`)
       + `${open ? svcDetail(c, offs.filter(o => o.college === c)) : ''}</div>`; }).join('')}</div>` : ''}
     ${editTable('servicing')}`;
@@ -1009,9 +1014,11 @@ function svcDetail(c, list) {
   const codesOf = os => { const m = {}; os.forEach(o => (m[o.code] = m[o.code] || []).push(o.label)); return Object.entries(m); };
   const pillN = (code, ls) => pill(code).replace(/<\/span>$/, (ls.length > 1 ? `<span class="pn">×${ls.length}</span>` : '') + '</span>').replace(/title="[^"]*"/, `title="${esc(((subj(code) || {}).title || code) + ': ' + ls.join(', '))}"`);
   const fac = Object.entries(byFac).map(([id, os]) => [facOf(id), os]).filter(([f]) => f).sort((a, b) => a[0].last.localeCompare(b[0].last));
-  const open = codesOf(list.filter(o => !o.facultyId));
+  const open = codesOf(list.filter(o => !o.facultyId && !o.handoff));
+  const hos = {}; list.filter(o => o.handoff).forEach(o => { const k = o.handoff + '|' + o.code; (hos[k] = hos[k] || []).push(o); });
   return `<div class="svdetail">${fac.length ? `<div class="svfaces">${fac.map(([f, os]) => `<div class="svface"><a class="svpor" href="#faculty/${f.id}" title="${esc(fullName(f))}">${f.photo ? `<img src="${f.photo}" alt="">` : `<span>${esc(initials(f))}</span>`}</a><a class="svname" href="#faculty/${f.id}">${esc(f.last)}</a><div class="svcodes">${codesOf(os).map(([code, ls]) => pillN(code, ls)).join('')}</div></div>`).join('')}</div>` : '<p class="small muted" style="margin:0">No faculty assigned yet.</p>'}
-    ${open.length ? `<div class="svopenl"><div class="small muted">To staff</div>${open.map(([code, ls]) => `<div class="svline">${pill(code)}<span class="svt">${esc((subj(code) || {}).title || '')}</span><span class="small muted">${esc(ls.join(', '))}</span></div>`).join('')}<button class="btn sm" data-act="svcleft" data-code="${esc(c)}">Load these</button></div>` : '<p class="small ok" style="margin:0">Every section has a faculty member.</p>'}</div>`;
+    ${open.length ? `<div class="svopenl"><div class="small muted">To staff</div>${open.map(([code, ls]) => `<div class="svline">${pill(code)}<span class="svt">${esc((subj(code) || {}).title || '')}</span><span class="small muted">${esc(ls.join(', '))}</span><button class="btn quiet sm" data-act="handoff" data-code="${esc(code)}" data-college="${esc(c)}">Hand off</button></div>`).join('')}<button class="btn sm" data-act="svcleft" data-code="${esc(c)}">Load these</button></div>` : '<p class="small ok" style="margin:0">Every section has a faculty member.</p>'}
+    ${Object.keys(hos).length ? `<div class="svopenl"><div class="small muted">Handed off</div>${Object.entries(hos).map(([k, os]) => `<div class="svline">${pill(os[0].code)}<span class="svt">${esc(os[0].handoff)}</span><span class="small muted">${esc(os.map(o => o.label).join(', '))}</span><button class="btn quiet sm" data-act="takeback" data-ids="${os.map(o => o.id).join(',')}">Take back</button></div>`).join('')}</div>` : ''}</div>`;
 }
 // A college or unit logo, uploaded once and kept with the data; until then, its initials in the college color.
 function unitLogo(key, label) {
@@ -1060,6 +1067,35 @@ function incomingDialog(id) {
     if (v === 'save') update(() => { o.meetings = build(); o.status = o.meetings.length ? status : 'Waiting'; o.theirFaculty = fac; }, 'Incoming time');
     if (v === 'clear') update(() => { o.meetings = []; o.status = 'Waiting'; }, 'Clear incoming time'); };
   dlg.showModal();
+}
+const handoffDepts = () => [...new Set(S().offerings.map(o => o.handoff).filter(Boolean).concat(String(S().settings['Handoff departments'] || 'Mathematics, Engineering, Physics').split(',').map(x => x.trim()).filter(Boolean)))];
+function handoffDialog(code, college) {
+  const secs = termOfferings().filter(o => o.code === code && !o.facultyId && !o.handoff && (!college || o.college === college)).sort((a, b) => a.college.localeCompare(b.college) || a.label.localeCompare(b.label, undefined, { numeric: true }));
+  if (!secs.length) { toast('No open sections of ' + code + '.'); return; }
+  const sj = subj(code) || {};
+  dlg.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:14px"><h2>Hand off ${esc(code)}</h2><p class="sub small" style="margin:0">${esc(sj.title || '')} · ${secs.length} open ${secs.length === 1 ? 'section' : 'sections'}</p>
+    <label class="f">Department<input name="dept" list="hodepts" required autocomplete="off" value="${esc(handoffDepts()[0] || '')}"><datalist id="hodepts">${handoffDepts().map(d => `<option value="${esc(d)}">`).join('')}</datalist></label>
+    <label class="f">How many sections<input name="n" type="number" min="1" max="${secs.length}" value="${secs.length}"></label>
+    <div class="hosecs">${secs.map(o => `<label class="check small"><input type="checkbox" name="s" value="${o.id}" checked> ${esc(o.label)} <span class="muted">${esc(o.college)}</span></label>`).join('')}</div>
+    <div class="row" style="justify-content:flex-end"><button class="btn quiet" value="cancel">Cancel</button><button class="btn main" value="go">Hand off</button></div></form>`;
+  const form = dlg.querySelector('form'), boxes = [...form.querySelectorAll('input[name=s]')];
+  // "How many" ticks the last sections, so the first ones stay with your faculty
+  form.n.addEventListener('input', () => { const n = Math.max(0, Math.min(boxes.length, +form.n.value || 0)); boxes.forEach((b, i) => { b.checked = i >= boxes.length - n; }); });
+  boxes.forEach(b => b.addEventListener('change', () => { form.n.value = boxes.filter(x => x.checked).length; }));
+  dlg.onclose = () => { if (dlg.returnValue !== 'go') return; const dept = form.dept.value.trim(); const ids = new Set(boxes.filter(b => b.checked).map(b => b.value)); if (!dept || !ids.size) return;
+    update(s => { s.offerings.forEach(o => { if (ids.has(o.id)) { o.handoff = dept; delete o.facultyId; o.meetings = (o.meetings || []).map(m => ({ ...m, room: '' })); } }); }, 'Hand off');
+    toast(`${ids.size} ${ids.size === 1 ? 'section' : 'sections'} of ${code} handed off to ${dept}.`); };
+  dlg.showModal();
+}
+function handoffSheet() {
+  const ho = termOfferings().filter(o => o.handoff), tp = termParts(term());
+  const depts = [...new Set(ho.map(o => o.handoff))].sort();
+  const sheet = d => { const list = ho.filter(o => o.handoff === d).sort((a, b) => a.code.localeCompare(b.code) || a.college.localeCompare(b.college) || a.label.localeCompare(b.label, undefined, { numeric: true }));
+    const body = `<p>To: <b>The Chairperson, ${esc(d)}</b></p><p>The Department of Biology and Environmental Science respectfully endorses the following ${list.length === 1 ? 'section' : 'sections'} to your department for faculty loading and room assignment for the ${esc(tp.sem)}, Academic Year ${esc(tp.ay)}. The class times below are proposed and may be adjusted in coordination with our office.</p>
+      <table><thead><tr><th>Subject</th><th>Descriptive title</th><th>Requesting college</th><th>Section</th><th>Day</th><th>Time</th></tr></thead><tbody>${list.map(o => `<tr><td>${esc(o.code)}</td><td>${esc((subj(o.code) || {}).title || '')}</td><td>${esc(o.kind === 'svc' ? o.college : 'CAS')}</td><td>${esc(o.label)}</td><td>${(o.meetings || []).map(m => L.DAYS[m.day]).join('<br>') || 'To be set'}</td><td class="nw">${(o.meetings || []).map(m => L.fmt(m.start) + '–' + L.fmt(m.end)).join('<br>')}</td></tr>`).join('')}</tbody></table>
+      <div class="sig two">${['Prepared by', 'Noted by'].filter(k => S().settings[k]).map(signatory).join('')}<div class="sigbox"><span>Received by:</span><div class="line"><b>&nbsp;</b><br>Chairperson, ${esc(d)}</div></div></div>`;
+    return printBox(doc('Endorsement of Sections', body), true); };
+  return `<div class="pagehead"><div><h1>Handoff slips</h1><p>${depts.length} ${depts.length === 1 ? 'department' : 'departments'} · ${esc(term())} · legal size</p></div><div class="row"><a class="btn quiet" href="#loading">Back</a><button class="btn main" data-act="print">Print</button></div></div>${depts.map(sheet).join('') || '<div class="empty">Nothing handed off this term.</div>'}`;
 }
 function offerSheet(unit) {
   const list = termIncoming().filter(o => o.provider === unit && o.meetings && o.meetings.length).sort((x, y) => x.label.localeCompare(y.label) || x.code.localeCompare(y.code));
@@ -1226,7 +1262,7 @@ function newSubjectDialog(code, req) {
 // neediest first, nobody over cap. You adjust the counts, then assign in one step.
 function distributeDialog(code) {
   const s = S(), T = term();
-  const secs = termOfferings().filter(o => !o.facultyId && o.code === code).sort((a, b) => String(a.requestId || a.sectionId).localeCompare(String(b.requestId || b.sectionId)) || (a.slot ?? 0) - (b.slot ?? 0) || a.label.localeCompare(b.label));
+  const secs = termOfferings().filter(o => !o.facultyId && !o.handoff && o.code === code).sort((a, b) => String(a.requestId || a.sectionId).localeCompare(String(b.requestId || b.sectionId)) || (a.slot ?? 0) - (b.slot ?? 0) || a.label.localeCompare(b.label));
   const free = active().filter(f => !isLocked(f.id));
   let cands = free.filter(f => taughtBefore(f.id).has(code) || f.quals.includes(code));
   const basis = cands.length ? 'have taught or are qualified for' : 'work in the same field as';
@@ -1429,6 +1465,7 @@ const copySwitch = () => `<div class="seg" role="group" aria-label="Which copy">
 function viewPrint(id) {
   if (id && id.startsWith('offer/')) return offerSheet(decodeURIComponent(id.slice(6)));
   if (id === 'hiring') return hiringSheet();
+  if (id === 'handoff') return handoffSheet();
   if (id === 'sections' || (id && id.startsWith('section/'))) return sectionProposals(id === 'sections' ? null : decodeURIComponent(id.slice(8)));
   const note = '<p class="small muted" style="margin:6px 0 0">Filing copy: no conforme. Faculty\'s copy: with the conforme line for the faculty member to sign.</p>';
   if (id === 'all') {
@@ -1490,7 +1527,7 @@ function sectionProposals(secId) {
 const COS_PLAN = 30, COS_CAP = 39; // contract of service: planned at the standard, never past the cap
 const discOf = code => (subj(code) || {}).discipline || guessDisc(code);
 function hiringNeeds() {
-  const open = termOfferings().filter(o => !o.facultyId).sort((a, b) => hrs(b) - hrs(a) || a.code.localeCompare(b.code) || a.label.localeCompare(b.label));
+  const open = termOfferings().filter(o => !o.facultyId && !o.handoff).sort((a, b) => hrs(b) - hrs(a) || a.code.localeCompare(b.code) || a.label.localeCompare(b.label));
   // 1. current faculty take what they can, up to their standard load: those who taught the subject or are qualified first, then others in the same discipline
   const rows = facRows().map(r => ({ ...r, room: r.locked ? 0 : Math.max(0, r.lim.std - r.h), taught: taughtBefore(r.f.id), fields: fieldsOf(r.f), got: [] }));
   const absorbed = [], left = [];
@@ -1598,7 +1635,7 @@ function lockVault() { ui.vaultKey = null; ui.vaultData = null; clearTimeout(ui.
 // ---------- Readiness: where the term stands ----------
 function readinessData() {
   const s = S(), T = term(), offs = termOfferings();
-  const staffed = offs.filter(o => o.facultyId), timed = staffed.filter(o => !sessionsLeft(o).length || (o.kind === 'svc' && o.setting === 'Fixed' && o.meetings.length));
+  const staffed = offs.filter(o => o.facultyId || o.handoff), timed = staffed.filter(o => !sessionsLeft(o).length || (o.kind === 'svc' && o.setting === 'Fixed' && o.meetings.length));
   let clashes = 0; for (const o of staffed) clashes += L.offeringIssues(s, o).filter(x => x.level === 'error').length;
   const loaded = active().filter(f => offs.some(o => o.facultyId === f.id));
   const log = fid => (s.printLog[T] || {})[fid] || {};
@@ -1828,6 +1865,8 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
   if (b.getAttribute('aria-disabled') === 'true' && b.dataset.act !== 'tick') return;
   const a = b.dataset.act, id = b.dataset.id;
+  if (a === 'handoff') handoffDialog(b.dataset.code, b.dataset.college || '');
+  if (a === 'takeback') { const ids = new Set(b.dataset.ids.split(',')); update(s => { s.offerings.forEach(o => { if (ids.has(o.id)) delete o.handoff; }); }, 'Take back'); toast(`${ids.size} ${ids.size === 1 ? 'section is' : 'sections are'} back in Leftovers.`); }
   if (a === 'svcopen') { ui.svcOpen = ui.svcOpen === b.dataset.code ? null : b.dataset.code; render(); }
   if (a === 'svcleft') { ui.view = 'faculty'; ui.lq = b.dataset.code; ui.disc = []; location.hash = '#loading'; render(); }
   if (a === 'pick') { ui.picked = true; ui.sel = id; ui.ticked = []; ui.open = null; ui.next = null; ui.view = 'faculty'; render(); }

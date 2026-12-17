@@ -218,10 +218,12 @@ export function offeringIssues(state, o) {
 // Greedy generator: places the sessions of every assigned class that has none, most constrained first.
 // shortcut: greedy, no backtracking; a class it cannot fit is reported for manual placement.
 // style: 'balanced' (default), 'compact' (fewer days on campus, fewer long gaps) or 'mornings' (as early as the rules allow).
+// A section handed off to another department: that department staffs it and gives it a room; PLATE still sets its times.
+const HANDOFF_FAC = { id: '__handoff', status: 'Handed off', last: '', first: '' };
 export function generate(state, term, style = 'balanced') {
   const R = rules(state.settings); const subj = bySubject(state);
   const left = o => sessionsMissing(subj[o.code], o);
-  const todo = state.offerings.filter(o => o.term === term && o.kind !== 'in' && o.facultyId && subj[o.code] && (o.setting === 'Fixed' ? !(o.meetings || []).length : left(o).length));
+  const todo = state.offerings.filter(o => o.term === term && o.kind !== 'in' && (o.facultyId || o.handoff) && subj[o.code] && (o.setting === 'Fixed' ? !(o.meetings || []).length : left(o).length));
   const rank = o => (o.setting === 'Fixed' ? 0 : o.setting === 'Within' ? 1 : 2) * 100 - hoursOfSubject(subj[o.code]);
   todo.sort((a, b) => rank(a) - rank(b));
   const failed = [], splitNow = [];
@@ -242,7 +244,7 @@ export function generate(state, term, style = 'balanced') {
   return { placed: todo.length - failed.length, failed, split: splitNow };
 }
 function bestSlot(state, o, sess, R, style = 'balanced', preferRoom = '') {
-  const f = state.faculty.find(x => x.id === o.facultyId); if (!f) return null; const lim = limits(state, f);
+  const f = state.faculty.find(x => x.id === o.facultyId) || (o.handoff ? HANDOFF_FAC : null); if (!f) return null; const lim = limits(state, f);
   const sec = style === 'compact' ? allMeetings(state, o.term).filter(x => x.o.id !== o.id && sectionKey(x.o) === sectionKey(o)).concat((o.meetings || []).map(m => ({ ...m }))) : [];
   const within = o.kind === 'svc' && o.setting === 'Within';
   // Generate never uses Saturday, except for part-timers who teach on Saturday; part-timers keep to their days
@@ -253,7 +255,7 @@ function bestSlot(state, o, sess, R, style = 'balanced', preferRoom = '') {
   const lo = within && o.start ? Math.max(R.first, toMin(o.start)) : R.first;
   const hardEnd = isCOS(f) && !f.latestEnd ? R.end.cosLate : lim.latest;
   const hi = within && o.end ? Math.min(hardEnd, toMin(o.end)) : hardEnd;
-  let rooms = o.kind === 'own' ? roomOrder(state, o, sess, true) : ['']; // Generate never uses rooms the faculty member avoids
+  let rooms = o.kind === 'own' && !o.handoff ? roomOrder(state, o, sess, true) : ['']; // Generate never uses rooms the faculty member avoids
   if (preferRoom && rooms.includes(preferRoom)) rooms = [preferRoom].concat(rooms.filter(r => r !== preferRoom));
   let best = null, bestScore = Infinity;
   for (const day of days) for (let start = lo; start + sess.mins <= hi; start += R.step) {
