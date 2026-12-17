@@ -60,6 +60,7 @@ export function upgrade(s) {
   if (s.settings && !('Maximum units for irregular students' in s.settings)) s.settings['Maximum units for irregular students'] = '24';
   if (s.settings && !('Rooms avoided by faculty with deloading' in s.settings)) s.settings['Rooms avoided by faculty with deloading'] = 'CAS-SCI LAB, CAS-CHEMLAB';
   if (s.settings) { // lunch is now one of two hours; Saturday is by hand only; permanent faculty skip the labs from 1 to 4 PM
+    if (!('Minimum hours for a new hire' in s.settings)) s.settings['Minimum hours for a new hire'] = '27';
     if (!('Lunch hour options' in s.settings)) s.settings['Lunch hour options'] = '12:00 PM to 1:00 PM; 1:00 PM to 2:00 PM';
     if (!('Labs permanent faculty do not use in the afternoon' in s.settings)) s.settings['Labs permanent faculty do not use in the afternoon'] = 'CAS-SCI LAB, CAS-CHEMLAB';
     if (!('Afternoon hours for that lab rule' in s.settings)) s.settings['Afternoon hours for that lab rule'] = '1:00 PM to 4:00 PM';

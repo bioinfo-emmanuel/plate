@@ -1526,6 +1526,7 @@ function sectionProposals(secId) {
 
 // ---------- Hiring needs: open classes that current faculty cannot take within their standard load ----------
 const COS_PLAN = 30, COS_CAP = 39; // contract of service: planned at the standard, never past the cap
+const minHire = () => +S().settings['Minimum hours for a new hire'] || 27;
 const discOf = code => (subj(code) || {}).discipline || guessDisc(code);
 function hiringNeeds() {
   const open = termOfferings().filter(o => !o.facultyId && !o.handoff).sort((a, b) => hrs(b) - hrs(a) || a.code.localeCompare(b.code) || a.label.localeCompare(b.label));
@@ -1540,7 +1541,7 @@ function hiringNeeds() {
   }
   // 2. what is left becomes contract positions by discipline, about 30 hours each (never past 39), keeping a subject's sections together
   const byDisc = {}; left.forEach(o => (byDisc[discOf(o.code)] = byDisc[discOf(o.code)] || []).push(o));
-  const positions = [];
+  const positions = [], floated = [];
   for (const [disc, list] of Object.entries(byDisc).sort()) {
     const mine = [];
     // whole subjects first, biggest first: a subject's sections go to one person unless it alone passes 30 hours
@@ -1552,18 +1553,20 @@ function hiringNeeds() {
       for (const o of g) { const h = hrs(o);
         const p = mine.filter(p => p.h + h <= COS_PLAN).sort((a, b) => (b.offs.some(x => x.code === o.code) - a.offs.some(x => x.code === o.code)) || b.h - a.h)[0];
         if (p) { p.offs.push(o); p.h += h; } else mine.push({ disc, offs: [o], h }); } }
-    // a small last position is folded into the others when they can take it without passing the cap
-    mine.sort((a, b) => b.h - a.h); const last = mine[mine.length - 1];
-    if (mine.length > 1 && last.h < 12) { const others = mine.slice(0, -1); const room = others.reduce((a, p) => a + (COS_CAP - p.h), 0);
-      if (room >= last.h) { for (const o of last.offs.slice().sort((a, b) => hrs(b) - hrs(a))) { const p = others.filter(p => p.h + hrs(o) <= COS_CAP).sort((a, b) => a.h - b.h)[0]; if (!p) break; p.offs.push(o); p.h += hrs(o); last.offs = last.offs.filter(x => x !== o); last.h -= hrs(o); }
-        if (!last.offs.length) mine.pop(); } }
+    // a hire needs at least the minimum load (Term → Rules). A smaller position is folded into the others up to the cap;
+    // whatever still does not fit is floated instead of hired for.
+    mine.sort((a, b) => b.h - a.h);
+    while (mine.length && mine[mine.length - 1].h < minHire()) { const last = mine.pop();
+      for (const o of last.offs.slice().sort((a, b) => hrs(b) - hrs(a))) { const p = mine.filter(p => p.h + hrs(o) <= COS_CAP).sort((a, b) => (b.offs.some(x => x.code === o.code) - a.offs.some(x => x.code === o.code)) || a.h - b.h)[0];
+        if (p) { p.offs.push(o); p.h += hrs(o); } else floated.push(o); } }
     positions.push(...mine);
   }
   positions.forEach(p => { p.lec = p.offs.reduce((a, o) => a + (+(subj(o.code) || {}).lec || 0), 0); p.lab = p.h - p.lec; p.preps = new Set(p.offs.map(o => o.code)).size; });
   const total = open.reduce((a, o) => a + hrs(o), 0), took = absorbed.reduce((a, x) => a + hrs(x.o), 0);
   // faculty still under their standard load who matched none of the open classes (no subjects or discipline on record)
   const idle = rows.filter(r => r.room > 0 && !r.got.length && left.length).map(r => ({ f: r.f, room: r.room }));
-  return { open, absorbed, positions, total, took, toHire: total - took, idle };
+  const fl = floated.reduce((a, o) => a + hrs(o), 0);
+  return { open, absorbed, positions, floated, fl, total, took, toHire: total - took - fl, idle };
 }
 const subjLines = offs => { const g = {}; offs.forEach(o => (g[o.code] = g[o.code] || []).push(o)); return Object.entries(g).map(([c, os]) => ({ code: c, title: (subj(c) || {}).title || '', n: os.length, h: os.reduce((a, o) => a + hrs(o), 0), labels: os.map(o => o.label + (o.kind === 'svc' ? ' (' + o.college + ')' : '')) })); };
 function hiringPanel() {
@@ -1573,13 +1576,15 @@ function hiringPanel() {
   const stat = (n, label, cnt) => `<div class="hstat"><span class="num" ${cnt ? `data-cnt="${cnt}"` : ''}>${n}</span><span class="small sub">${label}</span></div>`;
   const discCount = {}; H.positions.forEach(p => { discCount[p.disc] = (discCount[p.disc] || 0) + 1; });
   return `<section class="panel lead" style="margin-bottom:16px"><div class="ph"><h3>Hiring needs, ${esc(term())}</h3><a class="btn main" href="#print/hiring">Print hiring request</a></div>
-      <div class="hstats">${stat(H.total, 'hrs still without a faculty member', 'h-open')}${stat(H.took, 'hrs current faculty can take within their standard load', 'h-took')}${stat(H.toHire, 'hrs to hire for', 'h-hire')}${stat(H.positions.length, (H.positions.length === 1 ? 'COS position' : 'COS positions') + ' at about ' + COS_PLAN + ' hrs (cap ' + COS_CAP + ')', 'h-pos')}</div>
+      <div class="hstats">${stat(H.total, 'hrs still without a faculty member', 'h-open')}${stat(H.took, 'hrs current faculty can take within their standard load', 'h-took')}${stat(H.toHire, 'hrs to hire for', 'h-hire')}${H.fl ? stat(H.fl, 'hrs floated', 'h-fl') : ''}${stat(H.positions.length, (H.positions.length === 1 ? 'COS position' : 'COS positions') + ' at about ' + COS_PLAN + ' hrs (cap ' + COS_CAP + ')', 'h-pos')}</div>
       ${H.positions.length ? `<p class="small sub" style="margin:10px 0 0">${Object.entries(discCount).map(([d, n]) => `${n} in ${esc(d)}`).join(' · ')}</p>` : ''}</section>
     ${H.positions.length ? `<div class="grid hiregrid" style="margin-bottom:16px">${H.positions.map((p, i) => `<article class="panel hirecard"><div class="ph"><div><h3>COS ${i + 1} · ${esc(p.disc)}</h3><span class="small muted">${p.preps} ${p.preps === 1 ? 'preparation' : 'preparations'} · ${p.lec} lecture + ${p.lab} laboratory hrs</span></div><span class="num" style="font-size:32px">${p.h}<span class="small sub"> hrs</span></span></div>
         <div class="meter" style="margin:4px 0 10px"><i class="${p.h >= COS_PLAN ? 'full' : ''}" style="width:${Math.min(100, p.h / 36 * 100)}%"></i><b style="left:${COS_PLAN / 36 * 100}%"></b></div>
         <table class="t"><tbody>${subjLines(p.offs).map(l => `<tr><td style="width:1%">${pill(l.code)}</td><td><span class="small">${esc(l.title)}</span><div class="small muted">${l.n} ${l.n === 1 ? 'section' : 'sections'}: ${esc(l.labels.join(', '))}</div></td><td class="n small">${l.h} hrs</td></tr>`).join('')}</tbody></table>
-        <p class="small sub" style="margin:8px 0 0">Discipline: <b>${esc(p.disc)}</b>${p.h < 18 ? ' · below a full load: could be combined with another position or offered as overload' : ''}</p></article>`).join('')}</div>`
+        <p class="small sub" style="margin:8px 0 0">Discipline: <b>${esc(p.disc)}</b></p></article>`).join('')}</div>`
     : `<div class="note" style="margin-bottom:16px">Current faculty can take every open class within their standard load. No hiring is needed; assign them below.</div>`}
+    ${H.floated.length ? `<section class="panel" style="margin-bottom:16px"><div class="ph"><div><h3>Floated · ${H.fl} hrs</h3><span class="small muted">Under ${minHire()} hrs in their discipline, too few for a hire</span></div></div>
+      <table class="t"><tbody>${subjLines(H.floated).map(l => `<tr><td style="width:1%">${pill(l.code)}</td><td><span class="small">${esc(l.title)}</span><div class="small muted">${l.n} ${l.n === 1 ? 'section' : 'sections'}: ${esc(l.labels.join(', '))}</div></td><td class="n" style="width:1%;white-space:nowrap">${l.h} hrs</td><td style="width:1%"><button class="btn quiet sm" data-act="handoff" data-code="${esc(l.code)}">Hand off</button></td></tr>`).join('')}</tbody></table></section>` : ''}
     ${H.idle.length ? `<div class="note" style="margin-bottom:16px"><span>${H.idle.map(x => `<b>${esc(fullName(x.f))}</b> (${x.room} hrs)`).join(', ')} ${H.idle.length === 1 ? 'is' : 'are'} under the standard load but matched none of the open subjects. If they can teach some of them, add those subjects to their qualifications or specialization, and the hours to hire for will drop.</span></div>` : ''}
     ${H.absorbed.length ? `<section class="panel"><div class="ph"><h3>What current faculty can take first</h3><span class="small muted">Up to each person's standard load, matched by subjects taught, qualifications and discipline</span></div>
       <table class="t"><tbody>${Object.values(byF).map(x => `<tr><td style="width:28%"><b style="font-weight:500">${esc(fullName(x.f))}</b><div class="small muted">${x.offs.reduce((a, o) => a + hrs(o), 0)} hrs more · ${esc(x.f.status || '')}</div></td><td class="small">${subjLines(x.offs).map(l => `${esc(l.code)} × ${l.n} (${esc(l.labels.join(', '))})`).join('<br>')}</td></tr>`).join('')}</tbody></table>
@@ -1591,7 +1596,7 @@ function hiringSheet() {
   const body = `<p>Respectfully requesting the hiring of <b>${H.positions.length} contract of service (COS) ${H.positions.length === 1 ? 'faculty member' : 'faculty members'}</b> for the ${esc(tp.sem)}, Academic Year ${esc(tp.ay)}, to handle the classes below. These classes remain without a faculty member after every current faculty member is loaded up to the standard load.</p>
     <table class="ptotals"><tbody><tr><th>Hours without a faculty member</th><td>${H.total}</td><th>Taken by current faculty up to the standard load</th><td>${H.took}</td><th>Hours to hire for</th><td><b>${H.toHire}</b></td></tr></tbody></table>
     <table class="pclasses"><thead><tr><th class="c">No.</th><th>Discipline</th><th>Subjects and sections</th><th class="c">Lecture hrs</th><th class="c">Laboratory hrs</th><th class="c">Contract hrs per week</th></tr></thead><tbody>${rows || '<tr><td colspan="6">No hiring needed.</td></tr>'}</tbody></table>
-    <p class="small">COS positions are planned at about ${COS_PLAN} hours a week, within the ${COS_CAP}-hour cap.</p>
+    <p class="small">COS positions are planned at about ${COS_PLAN} hours a week, at least ${minHire()} and within the ${COS_CAP}-hour cap.</p>
     <div class="sig">${['Prepared by', 'Noted by', 'Recommending approval', 'Approved by'].filter(k => st[k]).map(signatory).join('')}</div>`;
   return `<div class="pagehead"><div><h1>Hiring request</h1><p>${H.positions.length} COS ${H.positions.length === 1 ? 'position' : 'positions'} · ${esc(term())} · legal size</p></div><div class="row"><a class="btn quiet" href="#loading">Back</a><button class="btn main" data-act="print">Print</button></div></div>
     ${printBox(doc('Request for Hiring of Faculty', body, false, ''), true)}`;
